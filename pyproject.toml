@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "credible-ai-extract"
+version = "0.1.0"
+description = "Extract structured data from documents using Pydantic + LLMs."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Credible" }]
+dependencies = [
+  "pydantic>=2.6",
+  "openai>=1.40",
+  "python-dotenv>=1.0",
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.27",
+  "python-multipart>=0.0.9",
+  "boto3>=1.34",
+]
+
+[project.optional-dependencies]
+pdf = ["pypdf>=4.2"]
+
+[project.scripts]
+credible-extract = "credible_ai_extract.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
