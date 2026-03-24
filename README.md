@@ -67,7 +67,7 @@ Optional worker env vars:
 - `CREDIBLE_WORKER_WAIT_SECONDS` (default: `20`)
 - `CREDIBLE_WORKER_VISIBILITY_TIMEOUT_SECONDS` (default: `60`)
 - `CREDIBLE_WORKER_LOG_LEVEL` (default: `INFO`)
-- `CREDIBLE_START_WORKER_WITH_SERVER` (default: `false`; set to `true` to start worker thread when API starts)
+- `CREDIBLE_START_WORKER_WITH_SERVER` (default: `true`; set to `false` to skip in-process worker and use `credible-worker` separately)
 
 Run:
 

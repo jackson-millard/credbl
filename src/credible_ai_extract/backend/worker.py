@@ -16,8 +16,7 @@ from dotenv import load_dotenv
 from llama_cloud_services import LlamaParse
 from llama_index.core import Document, SimpleDirectoryReader, StorageContext, VectorStoreIndex
 from llama_index.core.node_parser import SentenceSplitter
-from llama_index.embeddings.openai import OpenAIEmbedding
-from llama_index.embeddings.google import GeminiEmbedding # Replace OpenAIEmbedding
+from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
 from llama_index.vector_stores.qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 
@@ -152,25 +151,12 @@ def _build_qdrant_client(config: WorkerConfig) -> QdrantClient:
     return QdrantClient(**kwargs)
 
 
-def _build_openai_embedding_model(config: WorkerConfig) -> OpenAIEmbedding:
-    """LlamaIndex OpenAI embedding wrapper (uses OPENAI_API_KEY from the environment)."""
-    api_key = os.getenv("OPENAI_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("Missing OPENAI_API_KEY for embeddings.")
-    return OpenAIEmbedding(model=config.embedding_model, api_key=api_key)
-
-def _build_gemini_embedding_model(config: WorkerConfig) -> GeminiEmbedding:
-    """LlamaIndex Gemini embedding wrapper."""
+def _build_gemini_embedding_model(config: WorkerConfig) -> GoogleGenAIEmbedding:
+    """Google GenAI embeddings (requires ``llama-index-embeddings-google-genai``)."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("Missing GEMINI_API_KEY for Gemini embeddings.")
-    
-    # Gemini 2.5 Flash is the LLM; for embeddings, we typically use 
-    # 'models/text-embedding-004' which is optimized for this task.
-    return GeminiEmbedding(
-        model_name=config.embedding_model, 
-        api_key=api_key
-    )
+    return GoogleGenAIEmbedding(model_name=config.embedding_model, api_key=api_key)
 
 def _require_llama_cloud_api_key() -> str:
     key = os.getenv("LLAMA_CLOUD_API_KEY", "").strip()
@@ -239,7 +225,7 @@ def _ingest_markdown_documents_to_qdrant(
     bucket: str,
     key: str,
     object_id: str,
-    embed_model: GeminiEmbedding,
+    embed_model: GoogleGenAIEmbedding,
     vector_store: QdrantVectorStore,
 ) -> int:
     """Chunk markdown documents by document type, embed with LlamaIndex, upsert via QdrantClient."""
@@ -270,7 +256,7 @@ def _ingest_markdown_documents_to_qdrant(
 def _process_single_s3_object(
     s3_client: Any,
     config: WorkerConfig,
-    embed_model: GeminiEmbedding,
+    embed_model: GoogleGenAIEmbedding,
     vector_store: QdrantVectorStore,
     bucket: str,
     key: str,
@@ -287,6 +273,8 @@ def _process_single_s3_object(
         result_type=config.llama_parse_result_type,
         doc_type=doc_type,
     )
+
+    logger.info("Documents: %s", documents)
     if not documents:
         logger.warning("LlamaParse returned no documents for '%s/%s'; skipping.", bucket, key)
         return

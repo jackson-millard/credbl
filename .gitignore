@@ -229,3 +229,6 @@ override.tf.json
 *_override.tf
 *_override.tf.json
 .tfproject           # IDE specific files (e.g. from Cloud9, VS Code, etc.)
+
+
+qdrant_storage/

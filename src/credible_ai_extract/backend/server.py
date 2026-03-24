@@ -11,27 +11,43 @@ from pathlib import Path
 from typing import Optional
 from dotenv import load_dotenv
 
+load_dotenv()
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from credible_ai_extract.backend.document_types import list_document_types
-from credible_ai_extract.backend.worker import run_worker
-
-load_dotenv()
 FRONTEND_DIR = Path(__file__).resolve().parents[1] / "frontend"
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+def _run_worker_entrypoint() -> None:
+    logger.info("Starting worker entrypoint")
+    print("Starting worker entrypoint")
+    """Lazy import so the API process can start without loading Llama/Qdrant deps when the worker is off."""
+    from credible_ai_extract.backend.worker import run_worker
+
+    run_worker()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Optionally start the SQS worker thread when the server starts."""
-    if _env_bool("CREDIBLE_START_WORKER_WITH_SERVER", default=False):
+    """Start the SQS worker in a background thread unless disabled via env."""
+    logger.info("Starting lifespan")
+    print("Starting lifespan")
+    if _env_bool("CREDIBLE_START_WORKER_WITH_SERVER", default=True):
         worker_thread = threading.Thread(
-            target=run_worker,
+            target=_run_worker_entrypoint,
             name="credible-sqs-worker",
             daemon=True,
         )
         worker_thread.start()
         logger.info("Started background worker thread from API startup.")
+    else:
+        logger.info(
+            "In-process worker not started (CREDIBLE_START_WORKER_WITH_SERVER is false). "
+            "Run `credible-worker` separately or set CREDIBLE_START_WORKER_WITH_SERVER=true."
+        )
     yield
 
 
