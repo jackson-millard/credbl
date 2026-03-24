@@ -9,6 +9,8 @@ class DocumentType:
     key: str
     label: str
     extraction_instructions: str
+    chunk_size: int = 1200
+    chunk_overlap: int = 150
 
 
 _DOCUMENT_TYPES: Dict[str, DocumentType] = {
@@ -21,6 +23,8 @@ _DOCUMENT_TYPES: Dict[str, DocumentType] = {
             "If a field is not present, use null (for optional fields) rather than guessing. "
             "Return values in the correct data types."
         ),
+        chunk_size=1600,
+        chunk_overlap=200,
     )
 }
 
