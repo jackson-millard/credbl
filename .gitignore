@@ -138,6 +138,8 @@ celerybeat.pid
 .env
 .envrc
 .venv
+.venv-worker-test
+.venv12
 env/
 venv/
 ENV/
@@ -209,3 +211,21 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+requirements.txt
+
+# Terraform
+*/.terraform          # Directory where modules and plugins are stored
+*/.terraform.lock.hcl  # Lock file to manage provider versions (see note below)
+*/.tfstate            # Terraform state file (contains infrastructure details and sometimes secrets)
+*.tfstate.backup     # Backup of the state file
+*.tfplan             # Saved plans
+.terraformrc         # Terraform CLI configuration file
+crash.log            # Crash log files
+*.tfvars             # Variable definitions files (often contain sensitive data)
+*.tfvars.json        # JSON variable definitions files
+override.tf          # Files named 'override.tf' or ending in '_override.tf'
+override.tf.json
+*_override.tf
+*_override.tf.json
+.tfproject           # IDE specific files (e.g. from Cloud9, VS Code, etc.)

@@ -22,9 +22,16 @@ dependencies = [
 
 [project.optional-dependencies]
 pdf = ["pypdf>=4.2"]
+worker = [
+  "llama-index-vector-stores-qdrant>=0.10.0",
+  "llama-index-embeddings-openai>=0.1.0",
+  "llama-cloud-services>=0.1.0",
+  "qdrant-client>=1.16.0",
+]
 
 [project.scripts]
 credible-extract = "credible_ai_extract.cli:main"
+credible-worker = "credible_ai_extract.backend.worker:run_worker"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
