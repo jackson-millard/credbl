@@ -25,6 +25,7 @@ pdf = ["pypdf>=4.2"]
 worker = [
   "llama-index-vector-stores-qdrant>=0.10.0",
   "llama-index-embeddings-google-genai>=0.1.0",
+  "llama-index-llms-google-genai>=0.1.0",
   "llama-cloud-services>=0.1.0",
   "qdrant-client>=1.16.0",
 ]
