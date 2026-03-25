@@ -1,0 +1,120 @@
+"""LlamaIndex + Qdrant retrieval and Gemini answering (context-only, no web tools)."""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from typing import Any, Dict, List
+
+from llama_index.core import PromptTemplate, VectorStoreIndex
+from llama_index.core.prompts.prompt_type import PromptType
+from llama_index.core.response_synthesizers.type import ResponseMode
+from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
+from llama_index.llms.google_genai import GoogleGenAI
+from llama_index.vector_stores.qdrant import QdrantVectorStore
+from qdrant_client import QdrantClient
+
+
+STRICT_CONTEXT_QA_TMPL = (
+    "You are a helpful assistant. Context from indexed documents is below.\n"
+    "---------------------\n"
+    "{context_str}\n"
+    "---------------------\n"
+    "Rules:\n"
+    "- Answer using ONLY the context above. Do not use the web, browsing, or outside knowledge.\n"
+    "- If the context does not contain enough information, say you cannot answer from the "
+    "indexed documents and briefly say what is missing.\n"
+    "- Quote or paraphrase the context; be concise.\n"
+    "\n"
+    "Query: {query_str}\n"
+    "Answer: "
+)
+
+STRICT_CONTEXT_QA_PROMPT = PromptTemplate(
+    STRICT_CONTEXT_QA_TMPL,
+    prompt_type=PromptType.QUESTION_ANSWER,
+)
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    return int(raw.strip())
+
+
+def _build_qdrant_client() -> QdrantClient:
+    url = os.getenv("CREDIBLE_VECTORDB_URL", "http://localhost:6333").strip()
+    if not url:
+        raise RuntimeError("Missing CREDIBLE_VECTORDB_URL.")
+    api_key = os.getenv("QDRANT_API_KEY", "").strip() or None
+    kwargs: Dict[str, Any] = {"url": url}
+    if api_key:
+        kwargs["api_key"] = api_key
+    return QdrantClient(**kwargs)
+
+
+def _build_embed_model() -> GoogleGenAIEmbedding:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("Missing GEMINI_API_KEY.")
+    model_name = os.getenv("GEMINI_EMBEDDING_MODEL", "models/gemini-2.5-flash").strip()
+    return GoogleGenAIEmbedding(model_name=model_name, api_key=api_key)
+
+
+def _build_chat_llm() -> GoogleGenAI:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("Missing GEMINI_API_KEY.")
+    model = os.getenv("GEMINI_CHAT_MODEL", "models/gemini-2.5-flash").strip()
+    # No built_in_tool => no Google Search / URL grounding; model only sees our prompt + context.
+    return GoogleGenAI(model=model, api_key=api_key, built_in_tool=None)
+
+
+@lru_cache(maxsize=1)
+def _cached_query_engine():
+    collection = os.getenv("CREDIBLE_VECTORDB_COLLECTION", "credible_doc_chunks").strip()
+    if not collection:
+        raise RuntimeError("Missing CREDIBLE_VECTORDB_COLLECTION.")
+
+    qdrant = _build_qdrant_client()
+    vector_store = QdrantVectorStore(client=qdrant, collection_name=collection)
+    embed_model = _build_embed_model()
+    llm = _build_chat_llm()
+
+    index = VectorStoreIndex.from_vector_store(vector_store, embed_model=embed_model)
+    top_k = _env_int("CREDIBLE_RAG_TOP_K", 5)
+
+    return index.as_query_engine(
+        llm=llm,
+        similarity_top_k=top_k,
+        response_mode=ResponseMode.COMPACT,
+        text_qa_template=STRICT_CONTEXT_QA_PROMPT,
+    )
+
+
+def clear_rag_cache() -> None:
+    """Drop cached clients (e.g. after env change in tests)."""
+    _cached_query_engine.cache_clear()
+
+
+def answer_from_qdrant(prompt: str) -> Dict[str, Any]:
+    """
+    Retrieve context from Qdrant via LlamaIndex, then answer with Gemini using only that context.
+    """
+    engine = _cached_query_engine()
+    response = engine.query(prompt.strip())
+    sources: List[Dict[str, Any]] = []
+    for ns in response.source_nodes:
+        node = ns.node
+        sources.append(
+            {
+                "text": node.get_content(),
+                "score": ns.score,
+                "metadata": dict(node.metadata) if node.metadata else {},
+            }
+        )
+    return {
+        "answer": response.response or "",
+        "sources": sources,
+    }

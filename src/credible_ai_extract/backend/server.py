@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import boto3
 from botocore.exceptions import ClientError
 from contextlib import asynccontextmanager
@@ -12,6 +13,8 @@ from typing import Optional
 from dotenv import load_dotenv
 
 load_dotenv()
+
+from pydantic import BaseModel, Field
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -56,6 +59,51 @@ app = FastAPI(title="Credible AI Extract", lifespan=lifespan)
 @app.get("/", response_class=HTMLResponse)
 def index() -> str:
     return _render_index_html()
+
+
+@app.get("/ask", response_class=HTMLResponse)
+def ask_page() -> str:
+    path = FRONTEND_DIR / "ask.html"
+    return path.read_text(encoding="utf-8")
+
+
+class AskRequest(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=16000)
+
+
+class SourceChunk(BaseModel):
+    text: str
+    score: float | None = None
+    metadata: dict = Field(default_factory=dict)
+
+
+class AskResponse(BaseModel):
+    answer: str
+    sources: list[SourceChunk]
+
+
+@app.post("/api/ask", response_model=AskResponse)
+async def api_ask(body: AskRequest) -> AskResponse:
+    try:
+        from credible_ai_extract.backend.rag import answer_from_qdrant
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="RAG dependencies are not installed. Install with: pip install -e '.[worker]'",
+        ) from exc
+    try:
+        # GoogleGenAI's sync path uses asyncio.run(); running on the main asyncio loop
+        # raises "cannot be called from a running event loop". Offload to a worker thread.
+        raw = await asyncio.to_thread(answer_from_qdrant, body.prompt)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:  # pragma: no cover
+        logger.exception("RAG query failed")
+        raise HTTPException(status_code=500, detail="RAG query failed.") from exc
+
+    sources = [SourceChunk(**s) for s in raw["sources"]]
+    return AskResponse(answer=raw["answer"], sources=sources)
+
 
 @app.post("/upload")
 async def upload(
