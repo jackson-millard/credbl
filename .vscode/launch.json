@@ -17,6 +17,27 @@
       "console": "integratedTerminal",
       "justMyCode": false,
       "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Debug test: test_worker_pdf_to_markdown",
+      "type": "python",
+      "request": "launch",
+      "module": "pytest",
+      "args": [
+        "src/credible_ai_extract/test/test_worker_pdf_to_markdown.py",
+        "-m",
+        "integration",
+        "-s",
+        "--pdf",
+        "${workspaceFolder}/src/credible_ai_extract/test/pdfs/OM_1551_Busse_Rd.pdf"
+      ],
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src"
+      },
+      "envFile": "${workspaceFolder}/.env",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": false
     }
   ]
 }

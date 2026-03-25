@@ -21,12 +21,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+dev = ["pytest>=8.0"]
 pdf = ["pypdf>=4.2"]
 worker = [
   "llama-index-vector-stores-qdrant>=0.10.0",
   "llama-index-embeddings-google-genai>=0.1.0",
   "llama-index-llms-google-genai>=0.1.0",
-  "llama-cloud-services>=0.1.0",
+  "llama-cloud>=1.0,<2",
   "qdrant-client>=1.16.0",
 ]
 
@@ -39,4 +40,10 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["src/credible_ai_extract/test"]
+markers = [
+    "integration: calls external APIs (LlamaParse, etc.)",
+]
 
