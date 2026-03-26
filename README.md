@@ -27,17 +27,27 @@ Extract from a PDF (requires `pip install -e ".[pdf]"`):
 credible-extract extract --input ./your_doc.pdf
 ```
 
-## Upload Server (PDF + document type dropdown)
+## Web UI (Vite + FastAPI)
 
-Start the server:
+The React app lives in `frontend/`. Local dev uses the Vite dev server and proxies API calls to FastAPI on **port 8080** (same as [`.vscode/launch.json`](.vscode/launch.json)).
+
+**1. API** (from repo root, venv active):
 
 ```bash
-credible-extract serve --host 127.0.0.1 --port 8000
+uvicorn credible_ai_extract.backend.server:app --host 127.0.0.1 --port 8080
 ```
 
-Then open:
+Or use VS Code: **Debug FastAPI (credible_ai_extract.backend.server)**.
 
-- `http://127.0.0.1:8000/`
+**2. Frontend** (separate terminal):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open the URL Vite prints (usually `http://localhost:5173`).
 
 ## Async PDF Worker (SQS -> LlamaParse markdown -> LlamaIndex -> Qdrant)
 
