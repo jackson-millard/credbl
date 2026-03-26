@@ -43,24 +43,6 @@ DEFAULT_PROCESSING_OPTIONS: ProcessingOptions = {
 
 DEFAULT_AGENTIC_OPTIONS: AgenticOptions = {"custom_prompt": _CONTENT_GUIDELINE}
 
-
-def _llama_cloud_project_id() -> str | None:
-    v = (os.getenv("LLAMA_CLOUD_PROJECT_ID") or "").strip()
-    return v or None
-
-
-def _llama_cloud_organization_id() -> str | None:
-    v = (os.getenv("LLAMA_CLOUD_ORGANIZATION_ID") or "").strip()
-    return v or None
-
-
-def _default_tier() -> ParseTier:
-    raw = (os.getenv("CREDIBLE_LLAMA_PARSE_TIER") or "agentic_plus").strip().lower()
-    if raw in ("fast", "cost_effective", "agentic", "agentic_plus"):
-        return raw  # type: ignore[return-value]
-    return "agentic_plus"
-
-
 def pdf_bytes_to_markdown_documents(
     pdf_bytes: bytes,
     *,
@@ -147,6 +129,22 @@ def pdf_bytes_to_markdown_documents(
         )
     ]
 
+def _llama_cloud_project_id() -> str | None:
+    v = (os.getenv("LLAMA_CLOUD_PROJECT_ID") or "").strip()
+    return v or None
+
+
+def _llama_cloud_organization_id() -> str | None:
+    v = (os.getenv("LLAMA_CLOUD_ORGANIZATION_ID") or "").strip()
+    return v or None
+
+
+def _default_tier() -> ParseTier:
+    raw = (os.getenv("CREDIBLE_LLAMA_PARSE_TIER") or "agentic_plus").strip().lower()
+    if raw in ("fast", "cost_effective", "agentic", "agentic_plus"):
+        return raw  # type: ignore[return-value]
+    return "agentic_plus"
+
 def _clean_markdown(text: str) -> str:
     """Clean up markdown text to remove noise and improve readability."""
     text = text.replace("\r\n", "\n")
@@ -179,7 +177,6 @@ def _clean_markdown(text: str) -> str:
     cleaned = "\n".join(kept)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
     return cleaned
-
 
 def _looks_like_layout_noise(line: str) -> bool:
     # Single token like "B", "4", "FACP"

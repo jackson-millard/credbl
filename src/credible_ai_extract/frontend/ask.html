@@ -100,6 +100,14 @@
     const answerEl = document.getElementById("answer");
     const sourcesEl = document.getElementById("sources");
     const sourcesWrap = document.getElementById("sourcesWrap");
+    const conversationIdKey = "credible_ask_conversation_id";
+    let conversationId = localStorage.getItem(conversationIdKey);
+    if (!conversationId) {
+      conversationId = (crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : String(Date.now());
+      localStorage.setItem(conversationIdKey, conversationId);
+    }
 
     async function submitPrompt() {
       const prompt = promptEl.value.trim();
@@ -118,7 +126,7 @@
         const res = await fetch("/api/ask", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt }),
+          body: JSON.stringify({ prompt, conversation_id: conversationId }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
