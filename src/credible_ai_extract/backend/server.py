@@ -17,12 +17,19 @@ load_dotenv()
 from pydantic import BaseModel, Field
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import JSONResponse
 
 from credible_ai_extract.backend.document_types import list_document_types
-FRONTEND_DIR = Path(__file__).resolve().parents[1] / "frontend"
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
 
 def _run_worker_entrypoint() -> None:
     logger.info("Starting worker entrypoint")
@@ -56,15 +63,17 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Credible AI Extract", lifespan=lifespan)
 
-@app.get("/", response_class=HTMLResponse)
-def index() -> str:
-    return _render_index_html()
+
+class DocumentTypeItem(BaseModel):
+    key: str
+    label: str
 
 
-@app.get("/ask", response_class=HTMLResponse)
-def ask_page() -> str:
-    path = FRONTEND_DIR / "ask.html"
-    return path.read_text(encoding="utf-8")
+@app.get("/api/document-types", response_model=list[DocumentTypeItem])
+def api_document_types() -> list[DocumentTypeItem]:
+    return [
+        DocumentTypeItem(key=t.key, label=t.label) for t in list_document_types()
+    ]
 
 
 class AskRequest(BaseModel):
@@ -112,11 +121,10 @@ async def api_ask(body: AskRequest) -> AskResponse:
     )
 
 
-@app.post("/upload")
-async def upload(
-    file: UploadFile = File(...),
-    document_type: str = Form(...),
-    dry_run: str = Form("false"),
+async def _upload_pdf(
+    file: UploadFile,
+    document_type: str,
+    _dry_run: str,
 ) -> JSONResponse:
     try:
         s3_key = _build_s3_key(document_type, file.filename)
@@ -124,28 +132,46 @@ async def upload(
         region = _aws_region_from_env()
         s3_client = boto3.client("s3", region_name=region)
 
-        # 2. Use upload_fileobj to stream the file directly
+        # Use upload_fileobj to stream the file directly
         # 'file.file' is the underlying spooled temporary file
         s3_client.upload_fileobj(
-            file.file, 
-            bucket, 
+            file.file,
+            bucket,
             s3_key,
             ExtraArgs={
-                "ContentType": "application/pdf", # Ensures it opens in browser
+                "ContentType": "application/pdf",  # Ensures it opens in browser
                 "Metadata": {
                     "document-type": document_type,
-                    "source": "web-ui"
-                }
-            }
+                    "source": "web-ui",
+                },
+            },
         )
     except ClientError as e:
-        return {"error": str(e)}
+        return JSONResponse(content={"error": str(e)})
     except KeyError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:  # pragma: no cover
         raise HTTPException(status_code=500, detail=str(e)) from e
-        
-    return {"message": "Upload successful", "s3_key": s3_key}
+
+    return JSONResponse(content={"message": "Upload successful", "s3_key": s3_key})
+
+
+@app.post("/upload")
+async def upload(
+    file: UploadFile = File(...),
+    document_type: str = Form(...),
+    dry_run: str = Form("false"),
+) -> JSONResponse:
+    return await _upload_pdf(file, document_type, dry_run)
+
+
+@app.post("/api/upload")
+async def api_upload(
+    file: UploadFile = File(...),
+    document_type: str = Form(...),
+    dry_run: str = Form("false"),
+) -> JSONResponse:
+    return await _upload_pdf(file, document_type, dry_run)
 
 def _s3_bucket_from_env() -> str:
     bucket = os.getenv("CREDIBLE_S3_BUCKET", "").strip()
@@ -158,11 +184,6 @@ def _s3_prefix_from_env() -> str:
     prefix = os.getenv("CREDIBLE_S3_PREFIX", "").strip().strip("/")
     return prefix
 
-def _env_bool(name: str, default: bool = False) -> bool:
-    value = os.getenv(name)
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 def _aws_region_from_env() -> Optional[str]:
     region = (os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "").strip()
@@ -175,14 +196,3 @@ def _build_s3_key(document_type: str, filename: str | None) -> str:
     # Keep objects grouped by document type to make browsing easier.
     parts = [p for p in [prefix, document_type, f"{uuid.uuid4().hex}{suffix}"] if p]
     return "/".join(parts)
-
-
-def _render_index_html() -> str:
-    types = list_document_types()
-    options = "\n".join(
-        f'<option value="{t.key}">{t.label}</option>' for t in types
-    )
-
-    template_path = FRONTEND_DIR / "index.html"
-    template = template_path.read_text(encoding="utf-8")
-    return template.replace("{{OPTIONS}}", options)
