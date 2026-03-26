@@ -6,7 +6,15 @@ import os
 from functools import lru_cache
 from typing import Any, Dict, List
 
+from langchain_core.chat_history import BaseChatMessageHistory, InMemoryChatMessageHistory
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.runnables import RunnableLambda
+from langchain_core.runnables.history import RunnableWithMessageHistory
 from llama_index.core import PromptTemplate, VectorStoreIndex
+from llama_index.core.indices.vector_store import VectorIndexRetriever
+from llama_index.core.postprocessor import SimilarityPostprocessor
+from llama_index.core.response_synthesizers import get_response_synthesizer
+from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.prompts.prompt_type import PromptType
 from llama_index.core.response_synthesizers.type import ResponseMode
 from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
@@ -34,6 +42,9 @@ STRICT_CONTEXT_QA_PROMPT = PromptTemplate(
     STRICT_CONTEXT_QA_TMPL,
     prompt_type=PromptType.QUESTION_ANSWER,
 )
+
+MAX_HISTORY_TURNS = 8
+_CHAT_HISTORIES: dict[str, BaseChatMessageHistory] = {}
 
 
 def _env_int(name: str, default: int) -> int:
@@ -84,26 +95,70 @@ def _cached_query_engine():
 
     index = VectorStoreIndex.from_vector_store(vector_store, embed_model=embed_model)
     top_k = _env_int("CREDIBLE_RAG_TOP_K", 5)
+    final_similarity_cutoff = float(os.getenv("CREDIBLE_RAG_SIMILARITY_CUTOFF", "0.65"))
 
-    return index.as_query_engine(
-        llm=llm,
+    retriever = VectorIndexRetriever(
+        index=index,
         similarity_top_k=top_k,
+    )
+
+    node_postprocessors = [
+        SimilarityPostprocessor(similarity_cutoff=final_similarity_cutoff),
+    ]
+
+    response_synthesizer = get_response_synthesizer(
+        llm=llm,
         response_mode=ResponseMode.COMPACT,
         text_qa_template=STRICT_CONTEXT_QA_PROMPT,
+    )
+
+    return RetrieverQueryEngine(
+        retriever=retriever,
+        response_synthesizer=response_synthesizer,
+        node_postprocessors=node_postprocessors,
     )
 
 
 def clear_rag_cache() -> None:
     """Drop cached clients (e.g. after env change in tests)."""
     _cached_query_engine.cache_clear()
+    _cached_history_runnable.cache_clear()
+    _CHAT_HISTORIES.clear()
 
 
-def answer_from_qdrant(prompt: str) -> Dict[str, Any]:
-    """
-    Retrieve context from Qdrant via LlamaIndex, then answer with Gemini using only that context.
-    """
+def _build_query_with_history(prompt: str, chat_history: List[BaseMessage] | None) -> str:
+    clean_prompt = prompt.strip()
+    if not clean_prompt:
+        return ""
+    if not chat_history:
+        return clean_prompt
+
+    recent = chat_history[-MAX_HISTORY_TURNS:]
+    lines: List[str] = ["Conversation history (oldest first):"]
+    for msg in recent:
+        content = str(msg.content).strip()
+        if not content:
+            continue
+        if isinstance(msg, HumanMessage):
+            lines.append(f"User: {content}")
+        elif isinstance(msg, AIMessage):
+            lines.append(f"Assistant: {content}")
+        else:
+            lines.append(f"Message: {content}")
+    lines.append("")
+    lines.append(f"Current user question: {clean_prompt}")
+    return "\n".join(lines).strip()
+
+
+def _run_query_with_history(payload: Dict[str, Any]) -> Dict[str, Any]:
+    prompt = str(payload.get("prompt") or "").strip()
+    chat_history = payload.get("history") or []
+    query_text = _build_query_with_history(prompt, chat_history)
+    if not query_text:
+        return {"answer": "", "sources": []}
+
     engine = _cached_query_engine()
-    response = engine.query(prompt.strip())
+    response = engine.query(query_text)
     sources: List[Dict[str, Any]] = []
     for ns in response.source_nodes:
         node = ns.node
@@ -118,3 +173,32 @@ def answer_from_qdrant(prompt: str) -> Dict[str, Any]:
         "answer": response.response or "",
         "sources": sources,
     }
+
+
+def _get_session_history(session_id: str) -> BaseChatMessageHistory:
+    if session_id not in _CHAT_HISTORIES:
+        _CHAT_HISTORIES[session_id] = InMemoryChatMessageHistory()
+    return _CHAT_HISTORIES[session_id]
+
+
+@lru_cache(maxsize=1)
+def _cached_history_runnable() -> RunnableWithMessageHistory:
+    base = RunnableLambda(_run_query_with_history)
+    return RunnableWithMessageHistory(
+        base,
+        get_session_history=_get_session_history,
+        input_messages_key="prompt",
+        history_messages_key="history",
+        output_messages_key="answer",
+    )
+
+
+def answer_from_qdrant(prompt: str, conversation_id: str) -> Dict[str, Any]:
+    """
+    Retrieve context from Qdrant via LlamaIndex, then answer with Gemini using only that context.
+    """
+    runnable = _cached_history_runnable()
+    return runnable.invoke(
+        {"prompt": prompt.strip()},
+        config={"configurable": {"session_id": conversation_id}},
+    )

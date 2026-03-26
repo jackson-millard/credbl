@@ -69,6 +69,7 @@ def ask_page() -> str:
 
 class AskRequest(BaseModel):
     prompt: str = Field(..., min_length=1, max_length=16000)
+    conversation_id: str = Field(..., min_length=1, max_length=200)
 
 
 class SourceChunk(BaseModel):
@@ -80,6 +81,7 @@ class SourceChunk(BaseModel):
 class AskResponse(BaseModel):
     answer: str
     sources: list[SourceChunk]
+    conversation_id: str
 
 
 @app.post("/api/ask", response_model=AskResponse)
@@ -94,15 +96,20 @@ async def api_ask(body: AskRequest) -> AskResponse:
     try:
         # GoogleGenAI's sync path uses asyncio.run(); running on the main asyncio loop
         # raises "cannot be called from a running event loop". Offload to a worker thread.
-        raw = await asyncio.to_thread(answer_from_qdrant, body.prompt)
+        raw = await asyncio.to_thread(answer_from_qdrant, body.prompt, body.conversation_id)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:  # pragma: no cover
         logger.exception("RAG query failed")
         raise HTTPException(status_code=500, detail="RAG query failed.") from exc
 
+    answer = raw.get("answer", "")
     sources = [SourceChunk(**s) for s in raw["sources"]]
-    return AskResponse(answer=raw["answer"], sources=sources)
+    return AskResponse(
+        answer=answer,
+        sources=sources,
+        conversation_id=body.conversation_id,
+    )
 
 
 @app.post("/upload")

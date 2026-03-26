@@ -12,14 +12,13 @@ from urllib.parse import unquote_plus
 import boto3
 from botocore.exceptions import ClientError
 from dotenv import load_dotenv
-from llama_index.core import Document, StorageContext, VectorStoreIndex
-from llama_index.core.node_parser import SentenceSplitter
 from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
 from llama_index.vector_stores.qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 
 from credible_ai_extract.backend.document_types import DocumentType, get_document_type
-from credible_ai_extract.backend.pdf_to_markdown.convertor import pdf_bytes_to_markdown_documents
+from credible_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
+from credible_ai_extract.backend.workerFunctions.markdown_ingester import ingest_markdown_documents_to_qdrant
 
 load_dotenv()
 
@@ -182,42 +181,6 @@ def _parse_s3_events(message_body: str) -> List[Tuple[str, str]]:
         items.append((bucket, key))
     return items
 
-
-def _ingest_markdown_documents_to_qdrant(
-    documents: List[Document],
-    *,
-    doc_type: DocumentType,
-    bucket: str,
-    key: str,
-    object_id: str,
-    embed_model: GoogleGenAIEmbedding,
-    vector_store: QdrantVectorStore,
-) -> int:
-    """Chunk markdown documents by document type, embed with LlamaIndex, upsert via QdrantClient."""
-    splitter = SentenceSplitter(
-        chunk_size=doc_type.chunk_size,
-        chunk_overlap=doc_type.chunk_overlap,
-    )
-    for doc in documents:
-        doc.metadata.setdefault("bucket", bucket)
-        doc.metadata.setdefault("key", key)
-        doc.metadata.setdefault("document_type", doc_type.key)
-        doc.metadata.setdefault("object_id", object_id)
-
-    nodes = splitter.get_nodes_from_documents(documents)
-    for idx, node in enumerate(nodes):
-        node.metadata.setdefault("chunk_index", idx)
-
-    storage_context = StorageContext.from_defaults(vector_store=vector_store)
-    VectorStoreIndex(
-        nodes,
-        storage_context=storage_context,
-        embed_model=embed_model,
-        show_progress=False,
-    )
-    return len(nodes)
-
-
 def _process_single_s3_object(
     s3_client: Any,
     config: WorkerConfig,
@@ -245,7 +208,7 @@ def _process_single_s3_object(
         return
 
     object_id = f"s3://{bucket}/{key}"
-    n = _ingest_markdown_documents_to_qdrant(
+    n = ingest_markdown_documents_to_qdrant(
         documents,
         doc_type=doc_type,
         bucket=bucket,
