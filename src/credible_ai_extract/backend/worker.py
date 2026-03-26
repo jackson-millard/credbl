@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,14 +12,14 @@ from urllib.parse import unquote_plus
 import boto3
 from botocore.exceptions import ClientError
 from dotenv import load_dotenv
-from llama_cloud_services import LlamaParse
-from llama_index.core import Document, SimpleDirectoryReader, StorageContext, VectorStoreIndex
+from llama_index.core import Document, StorageContext, VectorStoreIndex
 from llama_index.core.node_parser import SentenceSplitter
 from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
 from llama_index.vector_stores.qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 
 from credible_ai_extract.backend.document_types import DocumentType, get_document_type
+from credible_ai_extract.backend.pdf_to_markdown.convertor import pdf_bytes_to_markdown_documents
 
 load_dotenv()
 
@@ -158,40 +157,6 @@ def _build_gemini_embedding_model(config: WorkerConfig) -> GoogleGenAIEmbedding:
         raise RuntimeError("Missing GEMINI_API_KEY for Gemini embeddings.")
     return GoogleGenAIEmbedding(model_name=config.embedding_model, api_key=api_key)
 
-def _require_llama_cloud_api_key() -> str:
-    key = os.getenv("LLAMA_CLOUD_API_KEY", "").strip()
-    if not key:
-        raise RuntimeError("Missing LLAMA_CLOUD_API_KEY for LlamaParse.")
-    return key
-
-
-def _pdf_bytes_to_markdown_documents(
-    pdf_bytes: bytes,
-    *,
-    doc_type: DocumentType,
-    result_type: str,
-) -> List[Document]:
-    """Use LlamaParse (cloud) to turn a PDF into markdown-backed LlamaIndex Documents."""
-    api_key = _require_llama_cloud_api_key()
-    parser = LlamaParse(result_type=result_type, api_key=api_key)
-    file_extractor: Dict[str, LlamaParse] = {".pdf": parser}
-
-    parser.load_data(pdf_bytes, extra_info={"document_type": doc_type.chunk_size})
-
-    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
-        tmp.write(pdf_bytes)
-        tmp_path = tmp.name
-
-    try:
-        documents = SimpleDirectoryReader(
-            input_files=[tmp_path],
-            file_extractor=file_extractor,
-        ).load_data()
-        return documents
-    finally:
-        Path(tmp_path).unlink(missing_ok=True)
-
-
 def _document_type_from_key_or_metadata(s3_key: str, metadata: Dict[str, str]) -> str:
     """Pick document type from S3 metadata first, then infer from object key path."""
     document_type = (metadata.get("document-type") or "").strip()
@@ -268,7 +233,7 @@ def _process_single_s3_object(
     doc_type_key = _document_type_from_key_or_metadata(key, metadata)
     doc_type: DocumentType = get_document_type(doc_type_key)
 
-    documents = _pdf_bytes_to_markdown_documents(
+    documents = pdf_bytes_to_markdown_documents(
         raw_bytes,
         result_type=config.llama_parse_result_type,
         doc_type=doc_type,
