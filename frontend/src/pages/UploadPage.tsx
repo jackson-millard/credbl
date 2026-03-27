@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import { apiUrl, tenantHeaders } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 import { FALLBACK_DOCUMENT_TYPES } from "../data/documentTypes";
@@ -36,6 +35,7 @@ export default function UploadPage() {
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<UploadRow[]>([]);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [uploadsOpen, setUploadsOpen] = useState(true);
 
   const loadUploads = useCallback(async () => {
     setHistoryError(null);
@@ -171,11 +171,7 @@ export default function UploadPage() {
 
   return (
     <div className="page upload-page">
-      <p>
-        <Link to="/ask">Ask questions using indexed documents</Link>
-      </p>
-
-      <h1>Upload document</h1>
+      <h1>Upload Document</h1>
 
       <form onSubmit={onSubmit}>
         <label>
@@ -215,41 +211,56 @@ export default function UploadPage() {
 
       <section className="upload-history" aria-labelledby="upload-history-heading">
         <div className="upload-history-header">
-          <h2 id="upload-history-heading">Your uploads</h2>
+          <button
+            type="button"
+            id="upload-history-heading"
+            className="upload-history-toggle"
+            aria-expanded={uploadsOpen}
+            aria-controls="upload-history-panel"
+            onClick={() => setUploadsOpen((v) => !v)}
+          >
+            <span className="upload-history-toggle-label">Your uploads</span>
+            <span className="upload-history-chevron" aria-hidden>
+              {uploadsOpen ? "\u25BC" : "\u25B6"}
+            </span>
+          </button>
         </div>
-        <p className="upload-history-note">
-          Duplicates are blocked by file content (SHA-256) per tenant in PostgreSQL and
-          S3. Removing a row only deletes the record, not the object in S3.
-        </p>
-        {historyError ? <p className="error">{historyError}</p> : null}
-        {history.length === 0 && !historyError ? (
-          <p className="muted">No uploads recorded yet.</p>
-        ) : null}
-        {history.length > 0 ? (
-          <ul className="upload-history-list">
-            {history.map((row) => (
-              <li key={row.id}>
-                <div className="upload-history-row">
-                  <div>
-                    <strong>{row.file_name}</strong>
-                    <span className="muted"> · {row.document_type}</span>
-                    <div className="upload-meta">{formatWhen(row.created_at)}</div>
-                    <code className="upload-key" title={row.s3_key}>
-                      {row.s3_key}
-                    </code>
+        <div
+          id="upload-history-panel"
+          className="upload-history-panel"
+          hidden={!uploadsOpen}
+        >
+          <p className="upload-history-note">
+            Duplicates are blocked by file content (SHA-256) per tenant in PostgreSQL and
+            S3. Removing a row only deletes the record, not the object in S3.
+          </p>
+          {historyError ? <p className="error">{historyError}</p> : null}
+          {history.length === 0 && !historyError ? (
+            <p className="muted">No uploads recorded yet.</p>
+          ) : null}
+          {history.length > 0 ? (
+            <ul className="upload-history-list">
+              {history.map((row) => (
+                <li key={row.id}>
+                  <div className="upload-history-row">
+                    <div>
+                      <strong>{row.file_name}</strong>
+                      <span className="muted"> · {row.document_type}</span>
+                      <div className="upload-meta">{formatWhen(row.created_at)}</div>
+                    </div>
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => void removeUpload(row.id)}
+                    >
+                      Remove
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() => void removeUpload(row.id)}
-                  >
-                    Remove
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       </section>
     </div>
   );

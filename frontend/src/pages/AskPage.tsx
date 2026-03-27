@@ -1,5 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiUrl } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 
@@ -23,6 +22,13 @@ export default function AskPage() {
   const [answer, setAnswer] = useState<string | null>(null);
   const [sources, setSources] = useState<SourceChunk[]>([]);
   const [loading, setLoading] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(true);
+
+  useEffect(() => {
+    if (sources.length > 0) {
+      setSourcesOpen(true);
+    }
+  }, [sources]);
 
   const conversationId = useMemo(() => {
     let id = localStorage.getItem(CONVERSATION_ID_KEY);
@@ -78,11 +84,7 @@ export default function AskPage() {
 
   return (
     <div className="page ask-page">
-      <Link className="back" to="/">
-        &larr; Upload documents
-      </Link>
-
-      <h1>Query your documents</h1>
+      <h1>Query Your Documents</h1>
       <p>
         Questions are answered using <strong>only</strong> information retrieved from
         your uploaded documents. LLM is not given web
@@ -112,9 +114,27 @@ export default function AskPage() {
       {answer ? <pre className="answer">{answer}</pre> : null}
 
       {sources.length > 0 ? (
-        <div className="sources">
-          <h2>Retrieved chunks (context)</h2>
-          <div>
+        <section className="sources" aria-labelledby="sources-heading">
+          <div className="sources-header">
+            <button
+              type="button"
+              id="sources-heading"
+              className="sources-toggle"
+              aria-expanded={sourcesOpen}
+              aria-controls="sources-panel"
+              onClick={() => setSourcesOpen((v) => !v)}
+            >
+              <span className="sources-toggle-label">Retrieved chunks (context)</span>
+              <span className="sources-chevron" aria-hidden>
+                {sourcesOpen ? "\u25BC" : "\u25B6"}
+              </span>
+            </button>
+          </div>
+          <div
+            id="sources-panel"
+            className="sources-panel"
+            hidden={!sourcesOpen}
+          >
             {sources.map((s, i) => (
               <div key={i} className="chunk">
                 <div className="meta">
@@ -127,7 +147,7 @@ export default function AskPage() {
               </div>
             ))}
           </div>
-        </div>
+        </section>
       ) : null}
     </div>
   );
