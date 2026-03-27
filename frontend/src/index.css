@@ -188,7 +188,162 @@ h2 {
   outline-offset: 2px;
 }
 
-.ask-page label[for="prompt"] {
+.ask-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: min(100%, calc(100svh - 6rem));
+}
+
+.ask-page-header {
+  flex-shrink: 0;
+}
+
+.ask-page-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0;
+}
+
+.ask-page-title-row h1 {
+  margin: 0;
+}
+
+.ask-clear-chat {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 0.4rem 0.65rem;
+  border-radius: 2px;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.ask-clear-chat:hover {
+  color: var(--ink);
+  border-color: var(--ink-muted);
+}
+
+.ask-clear-chat:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ask-page-header > p:not([class]) {
+  color: var(--ink-muted);
+  font-size: 0.95rem;
+  margin: 0 0 0.25rem;
+  line-height: 1.55;
+}
+
+.ask-chat-log {
+  flex: 1 1 auto;
+  min-height: 200px;
+  max-height: min(52vh, 480px);
+  overflow-y: auto;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--bg-muted);
+  box-sizing: border-box;
+}
+
+.ask-chat-empty {
+  margin: 0;
+  padding: 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+.ask-msg {
+  margin-bottom: 1.25rem;
+}
+
+.ask-msg:last-of-type {
+  margin-bottom: 0;
+}
+
+.ask-msg-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: 0.35rem;
+}
+
+.ask-msg-user .ask-msg-bubble-user {
+  margin-left: auto;
+  max-width: 92%;
+  padding: 0.65rem 0.85rem;
+  line-height: 1.45;
+  font-size: 0.92rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+
+.ask-msg-assistant {
+  max-width: 100%;
+}
+
+.ask-msg-bubble-assistant {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: 2px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  border: 1px solid var(--ink);
+  margin-top: 0;
+}
+
+.ask-msg-bubble-assistant:not(.ask-msg-error) {
+  background: var(--ink);
+  color: #f5f5f5;
+}
+
+.ask-msg-bubble-assistant.ask-msg-error {
+  background: var(--bg);
+  color: var(--ink);
+  border-color: var(--ink);
+  font-family: inherit;
+}
+
+.ask-msg-pending {
+  background: var(--bg);
+  color: var(--ink-muted);
+  border-color: var(--border);
+  font-family: inherit;
+  min-height: 2.5rem;
+  display: flex;
+  align-items: center;
+}
+
+.ask-msg-thinking {
+  font-style: italic;
+  font-size: 0.9rem;
+}
+
+.ask-msg-sources .sources-toggle {
+  margin-top: 0;
+}
+
+.ask-composer {
+  flex-shrink: 0;
+  padding-top: 0.25rem;
+}
+
+.ask-composer label[for="prompt"] {
   display: block;
   margin-bottom: 0.5rem;
   font-size: 0.8rem;
@@ -198,16 +353,9 @@ h2 {
   color: var(--ink-muted);
 }
 
-.ask-page > p:not([class]) {
-  color: var(--ink-muted);
-  font-size: 0.95rem;
-  margin: 0 0 1.25rem;
-  line-height: 1.55;
-}
-
-.ask-page textarea {
+.ask-composer textarea {
   width: 100%;
-  min-height: 140px;
+  min-height: 100px;
   padding: 0.85rem 1rem;
   font: inherit;
   line-height: 1.5;
@@ -219,12 +367,17 @@ h2 {
   resize: vertical;
 }
 
-.ask-page textarea:focus-visible {
+.ask-composer textarea:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
-.ask-page button {
+.ask-composer textarea:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.ask-page .ask-submit {
   margin-top: 1rem;
   padding: 0.65rem 1.35rem;
   cursor: pointer;
@@ -237,21 +390,21 @@ h2 {
   transition: opacity 0.15s ease;
 }
 
-.ask-page button:hover:not(:disabled) {
+.ask-page .ask-submit:hover:not(:disabled) {
   opacity: 0.88;
 }
 
-.ask-page button:disabled {
+.ask-page .ask-submit:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.ask-page button:focus-visible {
+.ask-page .ask-submit:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
-.ask-page > p[aria-live] {
+.ask-composer > p[aria-live] {
   margin-top: 1rem;
   font-size: 0.9rem;
   color: var(--ink-muted);
@@ -273,6 +426,10 @@ pre.answer {
 
 .sources {
   margin-top: 2rem;
+}
+
+.sources.ask-msg-sources {
+  margin-top: 0.75rem;
 }
 
 .chunk {
