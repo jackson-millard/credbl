@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiUrl } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 
 const CONVERSATION_ID_KEY = "credible_ask_conversation_id";
+const MESSAGES_KEY = "credible_ask_messages_v1";
 
 type SourceChunk = {
   text: string;
@@ -15,32 +16,121 @@ type AskResponse = {
   sources?: SourceChunk[];
 };
 
+type ChatMessage =
+  | { id: string; role: "user"; text: string }
+  | {
+      id: string;
+      role: "assistant";
+      text: string;
+      sources?: SourceChunk[];
+      error?: boolean;
+      pending?: boolean;
+    };
+
+function loadStoredMessages(): ChatMessage[] {
+  try {
+    const raw = localStorage.getItem(MESSAGES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((m): m is ChatMessage => {
+      if (!m || typeof m !== "object") return false;
+      const o = m as Record<string, unknown>;
+      return (
+        typeof o.id === "string" &&
+        (o.role === "user" || o.role === "assistant") &&
+        typeof o.text === "string" &&
+        !(o.role === "assistant" && o.pending === true)
+      );
+    });
+  } catch {
+    return [];
+  }
+}
+
+function getOrCreateConversationId(): string {
+  let id = localStorage.getItem(CONVERSATION_ID_KEY);
+  if (!id) {
+    id =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : String(Date.now());
+    localStorage.setItem(CONVERSATION_ID_KEY, id);
+  }
+  return id;
+}
+
+function newId(): string {
+  return typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `id-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function SourcesBlock({
+  messageId,
+  sources,
+  open,
+  onToggle,
+}: {
+  messageId: string;
+  sources: SourceChunk[];
+  open: boolean;
+  onToggle: () => void;
+}) {
+  if (sources.length === 0) return null;
+  return (
+    <section className="sources ask-msg-sources" aria-labelledby={`sources-${messageId}`}>
+      <div className="sources-header">
+        <button
+          type="button"
+          id={`sources-${messageId}`}
+          className="sources-toggle"
+          aria-expanded={open}
+          aria-controls={`sources-panel-${messageId}`}
+          onClick={onToggle}
+        >
+          <span className="sources-toggle-label">Retrieved chunks (context)</span>
+          <span className="sources-chevron" aria-hidden>
+            {open ? "\u25BC" : "\u25B6"}
+          </span>
+        </button>
+      </div>
+      <div id={`sources-panel-${messageId}`} className="sources-panel" hidden={!open}>
+        {sources.map((s, i) => (
+          <div key={i} className="chunk">
+            <div className="meta">
+              Chunk {i + 1} ·{" "}
+              {s.score != null ? `score: ${Number(s.score).toFixed(4)}` : "score: —"}
+            </div>
+            <div>{s.text ?? ""}</div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function AskPage() {
   const [prompt, setPrompt] = useState("");
   const [status, setStatus] = useState("");
   const [statusError, setStatusError] = useState(false);
-  const [answer, setAnswer] = useState<string | null>(null);
-  const [sources, setSources] = useState<SourceChunk[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(loadStoredMessages);
   const [loading, setLoading] = useState(false);
-  const [sourcesOpen, setSourcesOpen] = useState(true);
+  const [conversationId, setConversationId] = useState(getOrCreateConversationId);
+  const [sourcesOpenById, setSourcesOpenById] = useState<Record<string, boolean>>({});
+
+  const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (sources.length > 0) {
-      setSourcesOpen(true);
-    }
-  }, [sources]);
+    const toSave = messages.filter(
+      (m) => !(m.role === "assistant" && m.pending),
+    );
+    localStorage.setItem(MESSAGES_KEY, JSON.stringify(toSave));
+  }, [messages]);
 
-  const conversationId = useMemo(() => {
-    let id = localStorage.getItem(CONVERSATION_ID_KEY);
-    if (!id) {
-      id =
-        typeof crypto !== "undefined" && crypto.randomUUID
-          ? crypto.randomUUID()
-          : String(Date.now());
-      localStorage.setItem(CONVERSATION_ID_KEY, id);
-    }
-    return id;
-  }, []);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, loading]);
 
   const submitPrompt = useCallback(async () => {
     const trimmed = prompt.trim();
@@ -51,9 +141,24 @@ export default function AskPage() {
     }
     setStatus("Loading…");
     setStatusError(false);
-    setAnswer(null);
-    setSources([]);
     setLoading(true);
+
+    const userId = newId();
+    const assistantId = newId();
+
+    setMessages((prev) => [
+      ...prev,
+      { id: userId, role: "user", text: trimmed },
+      {
+        id: assistantId,
+        role: "assistant",
+        text: "",
+        pending: true,
+        sources: [],
+      },
+    ]);
+    setPrompt("");
+
     try {
       const res = await fetch(apiUrl("/api/ask"), {
         method: "POST",
@@ -71,84 +176,150 @@ export default function AskPage() {
           messageFromFastApiBody(data, res.statusText || "Request failed"),
         );
       }
-      setAnswer(data.answer ?? "(empty)");
-      setSources(Array.isArray(data.sources) ? data.sources : []);
+      setMessages((prev) => {
+        const next = [...prev];
+        const idx = next.findIndex((m) => m.id === assistantId);
+        if (idx === -1) return prev;
+        next[idx] = {
+          id: assistantId,
+          role: "assistant",
+          text: data.answer ?? "(empty)",
+          sources: Array.isArray(data.sources) ? data.sources : [],
+        };
+        return next;
+      });
       setStatus("Done.");
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : String(e));
+      const errText = e instanceof Error ? e.message : String(e);
+      setMessages((prev) => {
+        const next = [...prev];
+        const idx = next.findIndex((m) => m.id === assistantId);
+        if (idx === -1) return prev;
+        next[idx] = {
+          id: assistantId,
+          role: "assistant",
+          text: errText,
+          error: true,
+        };
+        return next;
+      });
+      setStatus(errText);
       setStatusError(true);
     } finally {
       setLoading(false);
     }
   }, [conversationId, prompt]);
 
+  const clearChat = useCallback(() => {
+    setMessages([]);
+    localStorage.removeItem(MESSAGES_KEY);
+    const newId =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : String(Date.now());
+    localStorage.setItem(CONVERSATION_ID_KEY, newId);
+    setConversationId(newId);
+    setSourcesOpenById({});
+    setStatus("");
+    setStatusError(false);
+  }, []);
+
   return (
     <div className="page ask-page">
-      <h1>Query Your Documents</h1>
-      <p>
-        Questions are answered using <strong>only</strong> information retrieved from
-        your uploaded documents. LLM is not given web
-        search or browsing tools—only the retrieved chunks and your prompt.
-      </p>
-
-      <label htmlFor="prompt">Your question</label>
-      <textarea
-        id="prompt"
-        placeholder="e.g. What are the main obligations in section 3?"
-        value={prompt}
-        onChange={(e) => setPrompt(e.target.value)}
-        onKeyDown={(ev) => {
-          if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
-            ev.preventDefault();
-            void submitPrompt();
-          }
-        }}
-      />
-      <button type="button" onClick={() => void submitPrompt()} disabled={loading}>
-        Submit
-      </button>
-      <p className={statusError ? "error" : ""} aria-live="polite">
-        {status}
-      </p>
-
-      {answer ? <pre className="answer">{answer}</pre> : null}
-
-      {sources.length > 0 ? (
-        <section className="sources" aria-labelledby="sources-heading">
-          <div className="sources-header">
-            <button
-              type="button"
-              id="sources-heading"
-              className="sources-toggle"
-              aria-expanded={sourcesOpen}
-              aria-controls="sources-panel"
-              onClick={() => setSourcesOpen((v) => !v)}
-            >
-              <span className="sources-toggle-label">Retrieved chunks (context)</span>
-              <span className="sources-chevron" aria-hidden>
-                {sourcesOpen ? "\u25BC" : "\u25B6"}
-              </span>
+      <div className="ask-page-header">
+        <div className="ask-page-title-row">
+          <h1>Query Your Documents</h1>
+          {messages.length > 0 ? (
+            <button type="button" className="ask-clear-chat" onClick={clearChat}>
+              Clear chat
             </button>
-          </div>
-          <div
-            id="sources-panel"
-            className="sources-panel"
-            hidden={!sourcesOpen}
-          >
-            {sources.map((s, i) => (
-              <div key={i} className="chunk">
-                <div className="meta">
-                  Chunk {i + 1} ·{" "}
-                  {s.score != null
-                    ? `score: ${Number(s.score).toFixed(4)}`
-                    : "score: —"}
+          ) : null}
+        </div>
+        <p>
+          Questions are answered using <strong>only</strong> information retrieved from your
+          uploaded documents. LLM is not given web search or browsing tools—only the retrieved
+          chunks and your prompt.
+        </p>
+      </div>
+
+      <div className="ask-chat-log">
+        {messages.length === 0 ? (
+          <p className="ask-chat-empty muted">No messages yet. Ask a question below.</p>
+        ) : (
+          messages.map((m) => {
+            if (m.role === "user") {
+              return (
+                <div key={m.id} className="ask-msg ask-msg-user">
+                  <div className="ask-msg-label">You</div>
+                  <div className="ask-msg-bubble ask-msg-bubble-user">{m.text}</div>
                 </div>
-                <div>{s.text ?? ""}</div>
+              );
+            }
+            const pending = m.pending === true;
+            const sources = m.sources ?? [];
+            return (
+              <div key={m.id} className="ask-msg ask-msg-assistant">
+                <div className="ask-msg-label">Answer</div>
+                {pending ? (
+                  <div className="ask-msg-bubble ask-msg-bubble-assistant ask-msg-pending">
+                    <span className="ask-msg-thinking">Thinking…</span>
+                  </div>
+                ) : (
+                  <>
+                    <pre
+                      className={`ask-msg-bubble ask-msg-bubble-assistant ${m.error ? "ask-msg-error" : ""}`}
+                    >
+                      {m.text}
+                    </pre>
+                    {!m.error && sources.length > 0 ? (
+                      <SourcesBlock
+                        messageId={m.id}
+                        sources={sources}
+                        open={sourcesOpenById[m.id] ?? false}
+                        onToggle={() =>
+                          setSourcesOpenById((prev) => ({
+                            ...prev,
+                            [m.id]: !prev[m.id],
+                          }))
+                        }
+                      />
+                    ) : null}
+                  </>
+                )}
               </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
+            );
+          })
+        )}
+        <div ref={endRef} />
+      </div>
+
+      <div className="ask-composer">
+        <label htmlFor="prompt">Your question</label>
+        <textarea
+          id="prompt"
+          placeholder="e.g. What are the main obligations in section 3?"
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(ev) => {
+            if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
+              ev.preventDefault();
+              void submitPrompt();
+            }
+          }}
+          disabled={loading}
+        />
+        <button
+          type="button"
+          className="ask-submit"
+          onClick={() => void submitPrompt()}
+          disabled={loading}
+        >
+          Submit
+        </button>
+        <p className={statusError ? "error" : ""} aria-live="polite">
+          {status}
+        </p>
+      </div>
     </div>
   );
 }
