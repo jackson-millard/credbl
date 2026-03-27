@@ -10,7 +10,6 @@ from llama_cloud import LlamaCloud
 from llama_index.core import Document
 
 from credible_ai_extract.backend.document_types import DocumentType
-from credible_ai_extract.backend.utils import require_llama_cloud_api_key
 from llama_cloud.types.parsing_create_params import (
     AgenticOptions,
     OutputOptions,
@@ -63,7 +62,7 @@ def pdf_bytes_to_markdown_documents(
     ``result_type`` is recorded on document metadata only (markdown is always requested).
     ``tier`` defaults to env ``CREDIBLE_LLAMA_PARSE_TIER`` or ``agentic_plus``.
     """
-    api_key = require_llama_cloud_api_key()
+    api_key = _require_llama_cloud_api_key()
     project_id = _llama_cloud_project_id()
     organization_id = _llama_cloud_organization_id()
     resolved_tier = tier if tier is not None else _default_tier()
@@ -325,144 +324,8 @@ def _looks_like_header_row(row: list[str]) -> bool:
     )
     return headerish >= max(1, len(row) // 2)
 
-def _table_to_row_documents(text: str, metadata: dict) -> List[Document]:
-    tables = _extract_markdown_tables(text)
-    out: List[Document] = []
-
-    for table_idx, table in enumerate(tables):
-        rows = [r for r in table if not _is_separator_row(r)]
-        if len(rows) < 2:
-            continue
-
-        header = rows[0]
-        body_rows = rows[1:]
-
-        for row_idx, row in enumerate(body_rows):
-            if len(row) != len(header):
-                continue
-
-            pairs = list(zip(header, row))
-            parts: List[str] = []
-
-            for key, value in pairs:
-                key = key.strip()
-                value = value.strip()
-                if not key or not value:
-                    continue
-
-                raw_value, normalized_value = _normalize_value(key, value)
-
-                if raw_value != normalized_value:
-                    parts.append(f"{key}: {raw_value} (normalized: {normalized_value})")
-                else:
-                    parts.append(f"{key}: {raw_value}")
-
-            if not parts:
-                continue
-
-            out.append(
-                Document(
-                    text="\n".join(parts),
-                    metadata={
-                        **metadata,
-                        "content_kind": "table_row",
-                        "table_index": table_idx,
-                        "row_index": row_idx,
-                        "table_columns": header,
-                    },
-                )
-            )
-
-    return out
-
-def _normalize_value(key: str, value: str) -> Tuple[str, str]:
-    raw = value.strip()
-
-    if "date" in key.lower():
-        for fmt in ("%m/%d/%y", "%m/%d/%Y"):
-            try:
-                dt = datetime.strptime(raw, fmt)
-                return raw, dt.date().isoformat()
-            except ValueError:
-                pass
-
-    if any(term in key.lower() for term in ["rent", "reimbursements", "price", "income"]):
-        numeric = raw.replace("$", "").replace(",", "").strip()
-        if re.fullmatch(r"\d+(\.\d+)?", numeric):
-            return raw, numeric
-
-    return raw, raw
-
-def _extract_markdown_tables(text: str) -> list[list[list[str]]]:
-    """
-    Returns a list of tables.
-    Each table is a list of rows.
-    Each row is a list of cell strings.
-    """
-    lines = text.splitlines()
-    tables: list[list[list[str]]] = []
-    current: list[list[str]] = []
-
-    def is_table_line(line: str) -> bool:
-        s = line.strip()
-        return s.startswith("|") and s.endswith("|")
-
-    for line in lines:
-        if is_table_line(line):
-            cells = [c.strip() for c in line.strip()[1:-1].split("|")]
-            current.append(cells)
-        else:
-            if len(current) >= 2:
-                tables.append(current)
-            current = []
-
-    if len(current) >= 2:
-        tables.append(current)
-
-    return tables
-
-def _is_separator_row(row: list[str]) -> bool:
-    return all(re.fullmatch(r"[:\- ]+", cell or "") for cell in row)
-
-def _split_markdown_into_sections(text: str) -> List[Tuple[str, str]]:
-    heading_re = re.compile(r"^(#{1,6})\s+(.*)$", re.MULTILINE)
-    matches = list(heading_re.finditer(text))
-
-    if not matches:
-        return [("ROOT", text.strip())]
-
-    sections: List[Tuple[str, str]] = []
-
-    for i, match in enumerate(matches):
-        heading = match.group(2).strip()
-        start = match.start()
-        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
-        body = text[start:end].strip()
-        sections.append((heading, body))
-
-    return sections
-
-def _remove_markdown_tables(text: str) -> str:
-    lines = text.splitlines()
-    kept: List[str] = []
-
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith("|") and stripped.endswith("|"):
-            continue
-        kept.append(line)
-
-    return "\n".join(kept)
-
-
-def _has_meaningful_prose(text: str) -> bool:
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    if not lines:
-        return False
-
-    non_heading_lines = [line for line in lines if not line.startswith("#")]
-    if not non_heading_lines:
-        return False
-
-    joined = " ".join(non_heading_lines)
-    return len(joined) >= 40
+def _require_llama_cloud_api_key() -> str:
+    key = os.getenv("LLAMA_CLOUD_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("Missing LLAMA_CLOUD_API_KEY for LlamaParse.")
+    return key

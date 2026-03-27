@@ -82,10 +82,10 @@ export default function AskPage() {
         &larr; Upload documents
       </Link>
 
-      <h1>Ask your documents</h1>
+      <h1>Query your documents</h1>
       <p>
-        Questions are answered using <strong>only</strong> text retrieved from
-        Qdrant (same collection as the PDF worker). Gemini is not given web
+        Questions are answered using <strong>only</strong> information retrieved from
+        your uploaded documents. LLM is not given web
         search or browsing tools—only the retrieved chunks and your prompt.
       </p>
 

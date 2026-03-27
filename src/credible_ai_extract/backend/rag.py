@@ -46,6 +46,21 @@ STRICT_CONTEXT_QA_PROMPT = PromptTemplate(
 MAX_HISTORY_TURNS = 8
 _CHAT_HISTORIES: dict[str, BaseChatMessageHistory] = {}
 
+def answer_from_qdrant(prompt: str, conversation_id: str) -> Dict[str, Any]:
+    """
+    Retrieve context from Qdrant via LlamaIndex, then answer with Gemini using only that context.
+    """
+    runnable = _cached_history_runnable()
+    return runnable.invoke(
+        {"prompt": prompt.strip()},
+        config={"configurable": {"session_id": conversation_id}},
+    )
+
+def clear_rag_cache() -> None:
+    """Drop cached clients (e.g. after env change in tests)."""
+    _cached_query_engine.cache_clear()
+    _cached_history_runnable.cache_clear()
+    _CHAT_HISTORIES.clear()
 
 def _env_int(name: str, default: int) -> int:
     raw = os.getenv(name)
@@ -118,14 +133,6 @@ def _cached_query_engine():
         node_postprocessors=node_postprocessors,
     )
 
-
-def clear_rag_cache() -> None:
-    """Drop cached clients (e.g. after env change in tests)."""
-    _cached_query_engine.cache_clear()
-    _cached_history_runnable.cache_clear()
-    _CHAT_HISTORIES.clear()
-
-
 def _build_query_with_history(prompt: str, chat_history: List[BaseMessage] | None) -> str:
     clean_prompt = prompt.strip()
     if not clean_prompt:
@@ -190,15 +197,4 @@ def _cached_history_runnable() -> RunnableWithMessageHistory:
         input_messages_key="prompt",
         history_messages_key="history",
         output_messages_key="answer",
-    )
-
-
-def answer_from_qdrant(prompt: str, conversation_id: str) -> Dict[str, Any]:
-    """
-    Retrieve context from Qdrant via LlamaIndex, then answer with Gemini using only that context.
-    """
-    runnable = _cached_history_runnable()
-    return runnable.invoke(
-        {"prompt": prompt.strip()},
-        config={"configurable": {"session_id": conversation_id}},
     )

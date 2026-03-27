@@ -1,3 +1,7 @@
+output "aws_region" {
+  value = var.aws_region
+}
+
 output "pdf_bucket_name" {
   value = aws_s3_bucket.pdf_bucket.bucket
 }
@@ -8,4 +12,53 @@ output "pdf_queue_url" {
 
 output "pdf_queue_arn" {
   value = aws_sqs_queue.pdf_queue.arn
+}
+
+# PostgreSQL — use these to build CREDIBLE_DATABASE_URL / DATABASE_URL
+output "db_endpoint" {
+  description = "RDS hostname (no port)"
+  value       = aws_db_instance.postgres.address
+}
+
+output "db_port" {
+  value = aws_db_instance.postgres.port
+}
+
+output "db_name" {
+  value = aws_db_instance.postgres.db_name
+}
+
+output "db_username" {
+  value = aws_db_instance.postgres.username
+}
+
+output "db_master_user_secret_arn" {
+  description = "Secrets Manager secret with master username/password JSON (aws secretsmanager get-secret-value)"
+  value       = aws_db_instance.postgres.master_user_secret[0].secret_arn
+}
+
+output "db_connection_url_template" {
+  description = "Build async/sync URLs after reading password from Secrets Manager"
+  value = <<-EOT
+    postgresql+asyncpg://USER:PASSWORD@${aws_db_instance.postgres.address}:${aws_db_instance.postgres.port}/${aws_db_instance.postgres.db_name}
+    postgresql+psycopg2://USER:PASSWORD@${aws_db_instance.postgres.address}:${aws_db_instance.postgres.port}/${aws_db_instance.postgres.db_name}
+  EOT
+}
+
+output "ecr_api_repository_url" {
+  description = "docker build -t ... && docker push here"
+  value       = aws_ecr_repository.api.repository_url
+}
+
+output "alb_dns_name" {
+  description = "HTTP API base URL (port 80): http://<this>/"
+  value       = aws_lb.api.dns_name
+}
+
+output "ecs_cluster_name" {
+  value = aws_ecs_cluster.app.name
+}
+
+output "ecs_service_name" {
+  value = aws_ecs_service.api.name
 }

@@ -31,6 +31,26 @@ credible-extract extract --input ./your_doc.pdf
 
 The React app lives in `frontend/`. Local dev uses the Vite dev server and proxies API calls to FastAPI on **port 8080** (same as [`.vscode/launch.json`](.vscode/launch.json)).
 
+### PostgreSQL (upload history + multi-tenant dedupe)
+
+Upload metadata is stored in **PostgreSQL** (not the browser). Set a connection URL in `.env`:
+
+- `CREDIBLE_DATABASE_URL` or `DATABASE_URL` — use the **async** driver, e.g.  
+  `postgresql+asyncpg://USER:PASSWORD@HOST:5432/DBNAME`
+
+For **AWS**, use **Amazon RDS for PostgreSQL** (or Aurora PostgreSQL) in the same VPC as your API; put the endpoint and credentials in Secrets Manager / env vars on the task. Terraform for a dev stack (S3, SQS, **RDS PostgreSQL**, **ECS Fargate + ALB**, **ECR**) lives under [`src/credible_ai_extract/infra/environments/dev/`](src/credible_ai_extract/infra/environments/dev/README.md). The API runs as a **container on Fargate**, not on self-managed EC2. Build with the repo-root [`Dockerfile`](Dockerfile) and push to ECR as documented there.
+
+Run migrations (from repo root, venv active, `psycopg2-binary` installed via `pip install -e ".[dev]"`):
+
+```bash
+export CREDIBLE_DATABASE_URL="postgresql+psycopg2://USER:PASSWORD@localhost:5432/credible"
+PYTHONPATH=src alembic upgrade head
+```
+
+Use `postgresql+psycopg2://` for Alembic; the app uses `postgresql+asyncpg://` at runtime (see [`src/credible_ai_extract/backend/db/session.py`](src/credible_ai_extract/backend/db/session.py)).
+
+**Multi-tenant:** API routes that touch uploads expect `X-Tenant-ID` on each request, or set `CREDIBLE_DEFAULT_TENANT_ID` in the environment for single-tenant local dev. The frontend reads **`VITE_TENANT_ID`** and sends it as `X-Tenant-ID` (add to `frontend/.env`).
+
 **1. API** (from repo root, venv active):
 
 ```bash
@@ -46,6 +66,8 @@ cd frontend
 npm install
 npm run dev
 ```
+
+Create `frontend/.env` with e.g. `VITE_TENANT_ID=dev-tenant-1` (must match server tenant resolution).
 
 Open the URL Vite prints (usually `http://localhost:5173`).
 

@@ -1,10 +1,29 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { apiUrl } from "../lib/api";
+import { apiUrl, tenantHeaders } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 import { FALLBACK_DOCUMENT_TYPES } from "../data/documentTypes";
+import { sha256Hex } from "../lib/sha256";
 
 type DocumentTypeItem = { key: string; label: string };
+
+type UploadRow = {
+  id: string;
+  tenant_id: string;
+  content_sha256: string;
+  document_type: string;
+  s3_key: string;
+  file_name: string;
+  created_at: string;
+};
+
+function formatWhen(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString();
+  } catch {
+    return iso;
+  }
+}
 
 export default function UploadPage() {
   const [types, setTypes] = useState<DocumentTypeItem[]>(FALLBACK_DOCUMENT_TYPES);
@@ -15,6 +34,31 @@ export default function UploadPage() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [history, setHistory] = useState<UploadRow[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+
+  const loadUploads = useCallback(async () => {
+    setHistoryError(null);
+    try {
+      const res = await fetch(apiUrl("/api/uploads"), { headers: tenantHeaders() });
+      if (res.status === 400) {
+        setHistoryError(
+          "Set VITE_TENANT_ID in frontend/.env or send X-Tenant-ID (see README).",
+        );
+        return;
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(
+          messageFromFastApiBody(data, res.statusText || "Failed to load uploads"),
+        );
+      }
+      const data = (await res.json()) as UploadRow[];
+      setHistory(Array.isArray(data) ? data : []);
+    } catch (e) {
+      setHistoryError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,6 +82,10 @@ export default function UploadPage() {
     };
   }, []);
 
+  useEffect(() => {
+    void loadUploads();
+  }, [loadUploads]);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!file) {
@@ -48,22 +96,50 @@ export default function UploadPage() {
     setLoading(true);
     setError(null);
     setResult(null);
+
+    let digest: string;
+    try {
+      digest = await sha256Hex(file);
+    } catch {
+      setError("Could not read the file.");
+      setLoading(false);
+      return;
+    }
+
     const body = new FormData();
     body.append("file", file);
     body.append("document_type", documentType);
     body.append("dry_run", "false");
+    body.append("content_sha256", digest);
+
     try {
       const res = await fetch(apiUrl("/api/upload"), {
         method: "POST",
+        headers: tenantHeaders(),
         body,
       });
       const data: unknown = await res.json().catch(() => ({}));
+
+      if (res.status === 409) {
+        const d = data as { detail?: string; s3_key?: string };
+        const msg =
+          typeof d.detail === "string"
+            ? d.detail
+            : "This file was already uploaded.";
+        setError(msg);
+        setResult(null);
+        await loadUploads();
+        return;
+      }
+
       if (!res.ok) {
         throw new Error(
           messageFromFastApiBody(data, res.statusText || "Upload failed"),
         );
       }
+
       setResult(JSON.stringify(data, null, 2));
+      await loadUploads();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -71,13 +147,35 @@ export default function UploadPage() {
     }
   }
 
+  async function removeUpload(id: string) {
+    try {
+      const res = await fetch(apiUrl(`/api/uploads/${id}`), {
+        method: "DELETE",
+        headers: tenantHeaders(),
+      });
+      if (res.status === 404) {
+        await loadUploads();
+        return;
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(
+          messageFromFastApiBody(data, res.statusText || "Remove failed"),
+        );
+      }
+      await loadUploads();
+    } catch (e) {
+      setHistoryError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   return (
     <div className="page upload-page">
       <p>
-        <Link to="/ask">Ask questions using indexed documents (Qdrant + Gemini)</Link>
+        <Link to="/ask">Ask questions using indexed documents</Link>
       </p>
 
-      <h1>Upload document &amp; extract JSON</h1>
+      <h1>Upload document</h1>
 
       <form onSubmit={onSubmit}>
         <label>
@@ -114,6 +212,45 @@ export default function UploadPage() {
 
       {error ? <p className="error">{error}</p> : null}
       {result ? <pre className="result">{result}</pre> : null}
+
+      <section className="upload-history" aria-labelledby="upload-history-heading">
+        <div className="upload-history-header">
+          <h2 id="upload-history-heading">Your uploads</h2>
+        </div>
+        <p className="upload-history-note">
+          Duplicates are blocked by file content (SHA-256) per tenant in PostgreSQL and
+          S3. Removing a row only deletes the record, not the object in S3.
+        </p>
+        {historyError ? <p className="error">{historyError}</p> : null}
+        {history.length === 0 && !historyError ? (
+          <p className="muted">No uploads recorded yet.</p>
+        ) : null}
+        {history.length > 0 ? (
+          <ul className="upload-history-list">
+            {history.map((row) => (
+              <li key={row.id}>
+                <div className="upload-history-row">
+                  <div>
+                    <strong>{row.file_name}</strong>
+                    <span className="muted"> · {row.document_type}</span>
+                    <div className="upload-meta">{formatWhen(row.created_at)}</div>
+                    <code className="upload-key" title={row.s3_key}>
+                      {row.s3_key}
+                    </code>
+                  </div>
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => void removeUpload(row.id)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
     </div>
   );
 }
