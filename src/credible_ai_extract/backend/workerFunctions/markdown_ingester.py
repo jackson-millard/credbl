@@ -47,7 +47,7 @@ def ingest_markdown_documents_to_qdrant(
             "object_id": doc.metadata.get("object_id", object_id),
         }
         text = doc.text or ""
-        for chunk in semantic_markdown_chunks(text, max_chars):
+        for chunk in _semantic_markdown_chunks(text, max_chars):
             meta = {
                 **base_meta,
                 "chunk_index": chunk_index,
@@ -174,7 +174,7 @@ def _subsplit_large_chunk(chunk: str, max_chars: int) -> List[str]:
 
     return _hard_split_text(chunk, max_chars)
 
-def semantic_markdown_chunks(text: str, max_chunk_chars: int) -> List[str]:
+def _semantic_markdown_chunks(text: str, max_chunk_chars: int) -> List[str]:
     """
     Structure-first chunking for parsed OMs: headings, then Record rows, then paragraphs.
     ``max_chunk_chars`` caps embedding payload size; it is not a sliding sentence window.

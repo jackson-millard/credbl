@@ -40,12 +40,16 @@ class WorkerConfig:
     wait_time_seconds: int
     visibility_timeout_seconds: int
 
+def _worker_log_level() -> int:
+    name = os.getenv("CREDIBLE_WORKER_LOG_LEVEL", "INFO").upper()
+    return getattr(logging, name, logging.INFO)
+
+
 def run_worker() -> None:
     """Continuously poll SQS, process each S3 event, and ack successful messages."""
-    logging.basicConfig(
-        level=os.getenv("CREDIBLE_WORKER_LOG_LEVEL", "INFO").upper(),
-        format="%(asctime)s %(levelname)s %(name)s :: %(message)s",
-    )
+    # Do not call logging.basicConfig here: it runs in a background thread after uvicorn
+    # configures logging, and can make API / uvicorn logs appear to stop or reorder badly.
+    logger.setLevel(_worker_log_level())
     config = _load_config()
     session = _build_boto3_session(config)
     sqs_client = session.client("sqs", region_name=config.aws_region)

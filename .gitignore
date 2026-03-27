@@ -215,7 +215,7 @@ __marimo__/
 requirements.txt
 
 # Terraform
-*/.terraform          # Directory where modules and plugins are stored
+**/.terraform          # Directory where modules and plugins are stored
 */.terraform.lock.hcl  # Lock file to manage provider versions (see note below)
 */.tfstate            # Terraform state file (contains infrastructure details and sometimes secrets)
 *.tfstate.backup     # Backup of the state file
@@ -229,8 +229,10 @@ override.tf.json
 *_override.tf
 *_override.tf.json
 .tfproject           # IDE specific files (e.g. from Cloud9, VS Code, etc.)
+**/.terraform/*
 
 
 qdrant_storage/
 
 *.pdf
+**/test/markdowns/*

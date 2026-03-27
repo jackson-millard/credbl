@@ -16,3 +16,111 @@ variable "environment" {
   description = "Environment name"
   type        = string
 }
+
+# --- PostgreSQL (RDS) ---
+
+variable "db_engine_version" {
+  description = "PostgreSQL major.minor for RDS"
+  type        = string
+  default     = "16"
+}
+
+variable "db_instance_class" {
+  description = "RDS instance size (e.g. db.t4g.micro for dev)"
+  type        = string
+  default     = "db.t4g.micro"
+}
+
+variable "db_allocated_storage" {
+  description = "Initial allocated storage in GB"
+  type        = number
+  default     = 20
+}
+
+variable "db_max_allocated_storage" {
+  description = "Autoscaling cap in GB (set 0 to disable autoscaling)"
+  type        = number
+  default     = 100
+}
+
+variable "db_name" {
+  description = "Database name (created on the instance)"
+  type        = string
+  default     = "credible"
+}
+
+variable "db_username" {
+  description = "Master username (not 'rdsadmin' / 'postgres' reserved patterns avoided)"
+  type        = string
+  default     = "credible"
+}
+
+variable "db_publicly_accessible" {
+  description = "If true, instance gets a public IP (easier for local dev; use false + VPN/bastion for prod)"
+  type        = bool
+  default     = true
+}
+
+variable "db_allowed_cidrs" {
+  description = "CIDRs allowed to reach PostgreSQL (restrict in production)"
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}
+
+variable "db_deletion_protection" {
+  type    = bool
+  default = false
+}
+
+variable "db_apply_immediately" {
+  description = "Apply changes immediately (useful in dev)"
+  type        = bool
+  default     = true
+}
+
+variable "db_backup_retention_days" {
+  type    = number
+  default = 1
+}
+
+variable "db_performance_insights_enabled" {
+  type    = bool
+  default = false
+}
+
+# --- ECS Fargate + ALB ---
+
+variable "ecs_cpu" {
+  description = "Fargate task CPU units (e.g. 512 = 0.5 vCPU)"
+  type        = number
+  default     = 512
+}
+
+variable "ecs_memory" {
+  description = "Fargate task memory (MiB); must match CPU for Fargate"
+  type        = number
+  default     = 1024
+}
+
+variable "ecs_desired_count" {
+  type    = number
+  default = 1
+}
+
+variable "ecs_container_image_tag" {
+  description = "Image tag in ECR (build and push after first apply)"
+  type        = string
+  default     = "latest"
+}
+
+variable "ecs_alb_ingress_cidrs" {
+  description = "CIDRs allowed to reach the ALB on port 80"
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}
+
+variable "ecs_start_worker_with_server" {
+  description = "If true, starts SQS worker in-process (needs worker deps in image; often false on Fargate)"
+  type        = bool
+  default     = false
+}
