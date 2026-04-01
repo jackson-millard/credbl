@@ -38,6 +38,27 @@
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "justMyCode": false
+    },
+    {
+      "name": "Debug test: Qdrant chunks preview (Markdown)",
+      "type": "python",
+      "request": "launch",
+      "module": "pytest",
+      "args": [
+        "src/credible_ai_extract/test/test_qdrant_chunks_preview.py",
+        "-m",
+        "integration",
+        "-s",
+        "--markdown",
+        "${workspaceFolder}/src/credible_ai_extract/test/markdowns/busse3.md"
+      ],
+      "env": {
+        "PYTHONPATH": "${workspaceFolder}/src"
+      },
+      "envFile": "${workspaceFolder}/.env",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": false
     }
   ]
 }

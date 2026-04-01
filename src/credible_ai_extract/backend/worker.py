@@ -17,6 +17,10 @@ from llama_index.vector_stores.qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 
 from credible_ai_extract.backend.document_types import DocumentType, get_document_type
+from credible_ai_extract.backend.metadata_ingestion import (
+    normalized_document_metadata_from_upload,
+    parse_upload_metadata_from_s3_metadata,
+)
 from credible_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
 from credible_ai_extract.backend.workerFunctions.markdown_ingester import ingest_markdown_documents_to_qdrant
 
@@ -199,6 +203,7 @@ def _process_single_s3_object(
     raw_bytes = response["Body"].read()
     doc_type_key = _document_type_from_key_or_metadata(key, metadata)
     doc_type: DocumentType = get_document_type(doc_type_key)
+    upload_metadata = parse_upload_metadata_from_s3_metadata(metadata)
 
     documents = pdf_bytes_to_markdown_documents(
         raw_bytes,
@@ -211,6 +216,11 @@ def _process_single_s3_object(
         logger.warning("LlamaParse returned no documents for '%s/%s'; skipping.", bucket, key)
         return
 
+    normalized_metadata = normalized_document_metadata_from_upload(
+        upload_metadata,
+        source_file=key,
+    )
+
     object_id = f"s3://{bucket}/{key}"
     n = ingest_markdown_documents_to_qdrant(
         documents,
@@ -218,6 +228,7 @@ def _process_single_s3_object(
         bucket=bucket,
         key=key,
         object_id=object_id,
+        document_metadata=normalized_metadata,
         embed_model=embed_model,
         vector_store=vector_store,
     )

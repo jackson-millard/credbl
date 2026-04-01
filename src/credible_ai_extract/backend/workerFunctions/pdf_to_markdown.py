@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime
 import os
 import re
-from typing import List, Literal, Tuple
-from html import unescape
-
+from typing import List
 from llama_cloud import LlamaCloud
 from llama_index.core import Document
 
@@ -15,6 +12,7 @@ from llama_cloud.types.parsing_create_params import (
     OutputOptions,
     ProcessingOptions,
 )
+from credible_ai_extract.backend.utils import ParseTier, llama_cloud_project_id, llama_cloud_organization_id, default_tier, require_llama_cloud_api_key
 
 _CONTENT_GUIDELINE = (
     "Extract only meaningful document content. "
@@ -23,8 +21,6 @@ _CONTENT_GUIDELINE = (
     "Keep text from charts, tables, maps, floor plans, and labeled figures "
     "only when it is relevant to the document."
 )
-
-ParseTier = Literal["fast", "cost_effective", "agentic", "agentic_plus"]
 
 DEFAULT_OUTPUT_OPTIONS: OutputOptions = {
     "markdown": {
@@ -41,6 +37,11 @@ DEFAULT_PROCESSING_OPTIONS: ProcessingOptions = {
 }
 
 DEFAULT_AGENTIC_OPTIONS: AgenticOptions = {"custom_prompt": _CONTENT_GUIDELINE}
+
+_ATX_HEADING_RE = re.compile(r"^(#{1,6})\s+")
+# Page joins and parser noise — not real body content for orphan-heading detection.
+_THEMATIC_BREAK_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
+_HTML_COMMENT_LINE_RE = re.compile(r"^\s*<!--.*?-->\s*$")
 
 def pdf_bytes_to_markdown_documents(
     pdf_bytes: bytes,
@@ -62,10 +63,10 @@ def pdf_bytes_to_markdown_documents(
     ``result_type`` is recorded on document metadata only (markdown is always requested).
     ``tier`` defaults to env ``CREDIBLE_LLAMA_PARSE_TIER`` or ``agentic_plus``.
     """
-    api_key = _require_llama_cloud_api_key()
-    project_id = _llama_cloud_project_id()
-    organization_id = _llama_cloud_organization_id()
-    resolved_tier = tier if tier is not None else _default_tier()
+    api_key = require_llama_cloud_api_key()
+    project_id = llama_cloud_project_id()
+    organization_id = llama_cloud_organization_id()
+    resolved_tier = tier if tier is not None else default_tier()
 
     out_opts = output_options if output_options is not None else DEFAULT_OUTPUT_OPTIONS
     proc_opts = processing_options if processing_options is not None else DEFAULT_PROCESSING_OPTIONS
@@ -110,8 +111,7 @@ def pdf_bytes_to_markdown_documents(
             raw_parts.append(f"\n<!-- page {getattr(page, 'page_number', '?')} error: {err} -->\n")
 
     combined_raw = "\n\n---\n\n".join(raw_parts) if raw_parts else ""
-    table_optimized = _replace_html_tables_for_retrieval(combined_raw)
-    cleaned = _clean_markdown(table_optimized)
+    cleaned = _clean_markdown(combined_raw)
 
     return [
         Document(
@@ -128,25 +128,12 @@ def pdf_bytes_to_markdown_documents(
         )
     ]
 
-def _llama_cloud_project_id() -> str | None:
-    v = (os.getenv("LLAMA_CLOUD_PROJECT_ID") or "").strip()
-    return v or None
-
-
-def _llama_cloud_organization_id() -> str | None:
-    v = (os.getenv("LLAMA_CLOUD_ORGANIZATION_ID") or "").strip()
-    return v or None
-
-
-def _default_tier() -> ParseTier:
-    raw = (os.getenv("CREDIBLE_LLAMA_PARSE_TIER") or "agentic_plus").strip().lower()
-    if raw in ("fast", "cost_effective", "agentic", "agentic_plus"):
-        return raw  # type: ignore[return-value]
-    return "agentic_plus"
-
 def _clean_markdown(text: str) -> str:
     """Clean up markdown text to remove noise and improve readability."""
     text = text.replace("\r\n", "\n")
+    text = _strip_markdown_images(text)
+    text = _drop_orphan_headings(text)
+    text = _collapse_stacked_page_join_rules(text)
 
     # Collapse excessive blank lines
     text = re.sub(r"\n{3,}", "\n\n", text)
@@ -177,6 +164,97 @@ def _clean_markdown(text: str) -> str:
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
     return cleaned
 
+def _strip_markdown_images(text: str) -> str:
+    """Remove embedded images from parser output (alt text + image reference)."""
+    # Inline: ![description](path_or_url)
+    text = re.sub(r"!\[[^\]]*\]\(\s*[^)]*\)", "", text)
+    # Reference-style: ![alt][ref]
+    text = re.sub(r"!\[[^\]]*\]\[[^\]]*\]", "", text)
+    # HTML images if the parser emits them
+    text = re.sub(r"<img\b[^>]*>", "", text, flags=re.IGNORECASE)
+    return text
+
+
+def _atx_heading_level(line: str) -> int | None:
+    s = line.strip()
+    m = _ATX_HEADING_RE.match(s)
+    if not m:
+        return None
+    return len(m.group(1))
+
+
+def _section_until_next_heading(lines: list[str], start_after: int, level: int) -> tuple[int, int]:
+    """Return [start, end) line indices for content after a heading until next ATX heading with level <= ``level``."""
+    n = len(lines)
+    k = start_after
+    while k < n:
+        hl = _atx_heading_level(lines[k])
+        if hl is not None and hl <= level:
+            break
+        k += 1
+    return (start_after, k)
+
+
+def _line_counts_as_section_body(line: str) -> bool:
+    """Non-empty line that is not layout-only (hr, HTML comment); headings handled by caller."""
+    s = line.strip()
+    if not s:
+        return False
+    if _THEMATIC_BREAK_RE.match(s) or _HTML_COMMENT_LINE_RE.match(s):
+        return False
+    return True
+
+
+def _section_has_substance(region: list[str], parent_level: int) -> bool:
+    """True if region has a deeper heading, table row, list, or other non-empty body line."""
+    for line in region:
+        if not _line_counts_as_section_body(line):
+            continue
+        hl = _atx_heading_level(line)
+        if hl is not None:
+            if hl > parent_level:
+                return True
+            continue
+        return True
+    return False
+
+
+def _drop_orphan_headings_once(text: str) -> str:
+    """Single pass: remove ATX headings whose section (until next same-or-higher-level heading) is empty."""
+    lines = text.splitlines()
+    if not lines:
+        return text
+
+    remove: set[int] = set()
+    for idx, line in enumerate(lines):
+        hl = _atx_heading_level(line)
+        if hl is None:
+            continue
+        start, end = _section_until_next_heading(lines, idx + 1, hl)
+        region = lines[start:end]
+        if not _section_has_substance(region, hl):
+            remove.add(idx)
+
+    out = [ln for i, ln in enumerate(lines) if i not in remove]
+    return "\n".join(out)
+
+
+def _drop_orphan_headings(text: str) -> str:
+    """Remove orphan headings; repeat until fixed point so nested empties cascade (e.g. empty ## then empty #)."""
+    max_passes = max(len(text.splitlines()), 8) + 1
+    for _ in range(max_passes):
+        nxt = _drop_orphan_headings_once(text)
+        if nxt == text:
+            return text
+        text = nxt
+    return text
+
+
+def _collapse_stacked_page_join_rules(text: str) -> str:
+    """After orphan headings are removed, multiple ``---`` page joins can sit adjacent; collapse to one gap."""
+    text = re.sub(r"(?:\n\s*---\s*){2,}\n", "\n\n", text)
+    return text
+
 def _looks_like_layout_noise(line: str) -> bool:
     # Single token like "B", "4", "FACP"
     if re.fullmatch(r"[A-Z0-9]{1,5}", line):
@@ -192,140 +270,3 @@ def _looks_like_layout_noise(line: str) -> bool:
         return True
 
     return False
-
-def _replace_html_tables_for_retrieval(markdown: str) -> str:
-    """
-    Replace raw HTML tables with simpler markdown that embeds better.
-
-    MVP behavior:
-    - 2-column tables -> bullet key/value lines
-    - header-based multi-column tables -> one small record block per row
-    - transposed summary tables -> label/value bullets
-    - fallback -> pipe-delimited bullet rows
-    """
-    table_pattern = re.compile(r"<table.*?>.*?</table>", flags=re.IGNORECASE | re.DOTALL)
-
-    def _sub(match: re.Match[str]) -> str:
-        table_html = match.group(0)
-        rows = _parse_html_table_rows(table_html)
-        if not rows:
-            return ""
-
-        return "\n\n" + _table_rows_to_retrieval_markdown(rows) + "\n\n"
-
-    return table_pattern.sub(_sub, markdown)
-
-
-def _parse_html_table_rows(table_html: str) -> list[list[str]]:
-    row_matches = re.findall(
-        r"<tr.*?>(.*?)</tr>",
-        table_html,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-
-    rows: list[list[str]] = []
-    for row_html in row_matches:
-        cells = re.findall(
-            r"<t[dh][^>]*>(.*?)</t[dh]>",
-            row_html,
-            flags=re.IGNORECASE | re.DOTALL,
-        )
-        cleaned_cells = [_clean_html_table_cell(cell) for cell in cells]
-        cleaned_cells = [cell for cell in cleaned_cells if cell]
-        if cleaned_cells:
-            rows.append(cleaned_cells)
-
-    return rows
-
-
-def _clean_html_table_cell(cell_html: str) -> str:
-    text = re.sub(r"<.*?>", " ", cell_html, flags=re.DOTALL)
-    text = unescape(text)
-    text = re.sub(r"\s+", " ", text).strip()
-    return text
-
-
-def _table_rows_to_retrieval_markdown(rows: list[list[str]]) -> str:
-    # Case 1: simple 2-column key/value table
-    if rows and all(len(row) == 2 for row in rows):
-        return "\n".join(f"- {key}: {value}" for key, value in rows)
-
-    # Case 2: transposed table:
-    # row 1 = values, row 2 = labels
-    # e.g. $1,646,000 | 7.55% | $124,280
-    #      TOTAL PRICE | CAP RATE | NOI
-    if (
-        len(rows) >= 2
-        and len(rows[0]) == len(rows[1])
-        and _looks_like_value_row(rows[0])
-        and _looks_like_label_row(rows[1])
-    ):
-        values = rows[0]
-        labels = rows[1]
-        return "\n".join(
-            f"- {_normalize_table_label(label)}: {value}"
-            for label, value in zip(labels, values)
-        )
-
-    # Case 3: header row + data rows
-    if len(rows) >= 2 and _looks_like_header_row(rows[0]):
-        headers = rows[0]
-        data_rows = rows[1:]
-
-        record_blocks: list[str] = []
-        for idx, row in enumerate(data_rows, start=1):
-            padded_row = row + [""] * (len(headers) - len(row))
-            pairs = [
-                (headers[i], padded_row[i])
-                for i in range(min(len(headers), len(padded_row)))
-                if headers[i].strip() and padded_row[i].strip()
-            ]
-            if not pairs:
-                continue
-
-            record_title = pairs[0][1]
-            block_lines = [f"Record {idx}: {record_title}"]
-            for key, value in pairs:
-                block_lines.append(f"- {_normalize_table_label(key)}: {value}")
-            record_blocks.append("\n".join(block_lines))
-
-        if record_blocks:
-            return "\n\n".join(record_blocks)
-
-    # Fallback
-    return "\n".join("- " + " | ".join(row) for row in rows)
-
-
-def _normalize_table_label(label: str) -> str:
-    label = label.strip()
-    label = re.sub(r"\s+", " ", label)
-    return label.title() if label.isupper() else label
-
-
-def _looks_like_value_row(row: list[str]) -> bool:
-    valueish = sum(1 for cell in row if re.search(r"\d|\$|%", cell))
-    return valueish >= max(1, len(row) // 2)
-
-
-def _looks_like_label_row(row: list[str]) -> bool:
-    labelish = sum(
-        1
-        for cell in row
-        if re.search(r"[A-Za-z]", cell) and not re.fullmatch(r"[\d$,.%()-]+", cell)
-    )
-    return labelish >= max(1, len(row) // 2)
-
-
-def _looks_like_header_row(row: list[str]) -> bool:
-    headerish = sum(
-        1
-        for cell in row
-        if re.search(r"[A-Za-z]", cell) and len(cell) <= 80
-    )
-    return headerish >= max(1, len(row) // 2)
-
-def _require_llama_cloud_api_key() -> str:
-    key = os.getenv("LLAMA_CLOUD_API_KEY", "").strip()
-    if not key:
-        raise RuntimeError("Missing LLAMA_CLOUD_API_KEY for LlamaParse.")
-    return key

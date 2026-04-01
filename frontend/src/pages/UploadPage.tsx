@@ -30,6 +30,14 @@ export default function UploadPage() {
     FALLBACK_DOCUMENT_TYPES[0]?.key ?? "",
   );
   const [file, setFile] = useState<File | null>(null);
+  const [propertyAddress, setPropertyAddress] = useState("");
+  const [propertyName, setPropertyName] = useState("");
+  const [owner, setOwner] = useState("");
+  const [city, setCity] = useState("");
+  const [market, setMarket] = useState("");
+  const [submarket, setSubmarket] = useState("");
+  const [state, setState] = useState("");
+  const [zip, setZip] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +117,14 @@ export default function UploadPage() {
     const body = new FormData();
     body.append("file", file);
     body.append("document_type", documentType);
+    body.append("property_address", propertyAddress.trim());
+    if (propertyName.trim()) body.append("property_name", propertyName.trim());
+    if (owner.trim()) body.append("owner", owner.trim());
+    if (city.trim()) body.append("city", city.trim());
+    if (state.trim()) body.append("state", state.trim());
+    if (zip.trim()) body.append("zip", zip.trim());
+    if (market.trim()) body.append("market", market.trim());
+    if (submarket.trim()) body.append("submarket", submarket.trim());
     body.append("dry_run", "false");
     body.append("content_sha256", digest);
 
@@ -188,6 +204,91 @@ export default function UploadPage() {
               </option>
             ))}
           </select>
+        </label>
+
+        <label>
+          Property address
+          <input
+            type="text"
+            name="property_address"
+            required
+            value={propertyAddress}
+            onChange={(e) => setPropertyAddress(e.target.value)}
+            placeholder=""
+          />
+        </label>
+
+        <label>
+          Property name (optional)
+          <input
+            type="text"
+            name="property_name"
+            value={propertyName}
+            onChange={(e) => setPropertyName(e.target.value)}
+          />
+        </label>
+
+        <label>
+          Owner (optional)
+          <input
+            type="text"
+            name="owner"
+            value={owner}
+            onChange={(e) => setOwner(e.target.value)}
+          />
+        </label>
+
+        <label>
+          City
+          <input
+            type="text"
+            name="city"
+            required
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+          />
+        </label>
+
+        <label>
+          State 
+          <input
+            type="text"
+            name="state"
+            required
+            value={state}
+            onChange={(e) => setState(e.target.value)}
+          />
+        </label>
+
+        <label>
+          Zip Code 
+          <input
+            type="text"
+            name="zip"
+            required
+            value={zip}
+            onChange={(e) => setZip(e.target.value)}
+          />
+        </label>
+
+        <label>
+          Market (optional)
+          <input
+            type="text"
+            name="market"
+            value={market}
+            onChange={(e) => setMarket(e.target.value)}
+          />
+        </label>
+
+        <label>
+          Submarket (optional)
+          <input
+            type="text"
+            name="submarket"
+            value={submarket}
+            onChange={(e) => setSubmarket(e.target.value)}
+          />
         </label>
 
         <label>
