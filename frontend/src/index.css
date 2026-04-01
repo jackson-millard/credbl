@@ -300,11 +300,143 @@ h2 {
   padding: 0.85rem 1rem;
   border-radius: 2px;
   overflow: auto;
-  white-space: pre-wrap;
   font-size: 0.85rem;
-  line-height: 1.45;
+  line-height: 1.55;
   border: 1px solid var(--ink);
   margin-top: 0;
+}
+
+/* Markdown-rendered assistant answers */
+.ask-msg-md {
+  font-family: inherit;
+}
+
+.ask-msg-md > *:first-child {
+  margin-top: 0;
+}
+
+.ask-msg-md > *:last-child {
+  margin-bottom: 0;
+}
+
+.ask-msg-md p {
+  margin: 0 0 0.65em;
+}
+
+.ask-msg-md h1,
+.ask-msg-md h2,
+.ask-msg-md h3,
+.ask-msg-md h4 {
+  margin: 0.85em 0 0.45em;
+  font-size: 0.95em;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ask-msg-md h1:first-child,
+.ask-msg-md h2:first-child,
+.ask-msg-md h3:first-child,
+.ask-msg-md h4:first-child {
+  margin-top: 0;
+}
+
+.ask-msg-md ul,
+.ask-msg-md ol {
+  margin: 0.4em 0 0.65em;
+  padding-left: 1.35em;
+}
+
+.ask-msg-md ul ul,
+.ask-msg-md ol ol,
+.ask-msg-md ul ol,
+.ask-msg-md ol ul {
+  margin: 0.25em 0 0.4em;
+}
+
+.ask-msg-md li {
+  margin: 0.2em 0;
+}
+
+.ask-msg-md ul {
+  list-style-type: disc;
+}
+
+.ask-msg-md ol {
+  list-style-type: decimal;
+}
+
+.ask-msg-md li::marker {
+  color: rgba(245, 245, 245, 0.75);
+}
+
+.ask-msg-md strong {
+  font-weight: 600;
+  color: #fff;
+}
+
+.ask-msg-md a {
+  color: #a8d4ff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ask-msg-md a:hover {
+  color: #cfe8ff;
+}
+
+.ask-msg-md hr {
+  margin: 0.85em 0;
+  border: none;
+  border-top: 1px solid rgba(245, 245, 245, 0.25);
+}
+
+.ask-msg-md blockquote {
+  margin: 0.5em 0 0.65em;
+  padding-left: 0.85em;
+  border-left: 3px solid rgba(245, 245, 245, 0.35);
+  color: rgba(245, 245, 245, 0.88);
+}
+
+.ask-msg-md code {
+  font-size: 0.9em;
+  padding: 0.1em 0.35em;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.ask-msg-md pre {
+  margin: 0.5em 0 0.65em;
+  padding: 0.65em 0.75em;
+  border-radius: 2px;
+  overflow-x: auto;
+  font-size: 0.82em;
+  line-height: 1.45;
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.ask-msg-md pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.ask-msg-md table {
+  width: 100%;
+  margin: 0.5em 0 0.65em;
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+
+.ask-msg-md th,
+.ask-msg-md td {
+  border: 1px solid rgba(245, 245, 245, 0.22);
+  padding: 0.35em 0.5em;
+  text-align: left;
+}
+
+.ask-msg-md th {
+  background: rgba(0, 0, 0, 0.2);
+  font-weight: 600;
 }
 
 .ask-msg-bubble-assistant:not(.ask-msg-error) {
@@ -317,6 +449,7 @@ h2 {
   color: var(--ink);
   border-color: var(--ink);
   font-family: inherit;
+  white-space: pre-wrap;
 }
 
 .ask-msg-pending {

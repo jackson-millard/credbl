@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { apiUrl } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 
@@ -266,11 +268,17 @@ export default function AskPage() {
                   </div>
                 ) : (
                   <>
-                    <pre
-                      className={`ask-msg-bubble ask-msg-bubble-assistant ${m.error ? "ask-msg-error" : ""}`}
-                    >
-                      {m.text}
-                    </pre>
+                    {m.error ? (
+                      <div
+                        className="ask-msg-bubble ask-msg-bubble-assistant ask-msg-error"
+                      >
+                        {m.text}
+                      </div>
+                    ) : (
+                      <div className="ask-msg-bubble ask-msg-bubble-assistant ask-msg-md">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
+                      </div>
+                    )}
                     {!m.error && sources.length > 0 ? (
                       <SourcesBlock
                         messageId={m.id}
