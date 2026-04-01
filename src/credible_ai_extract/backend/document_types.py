@@ -23,9 +23,51 @@ _DOCUMENT_TYPES: Dict[str, DocumentType] = {
             "If a field is not present, use null (for optional fields) rather than guessing. "
             "Return values in the correct data types."
         ),
+        chunk_size=3000,
+        chunk_overlap=200,
+    ),
+    "broker_opinion_of_value": DocumentType(
+        key="broker_opinion_of_value",
+        label="Broker Opinion of Value",
+        extraction_instructions="Extract pricing rationale, assumptions, and valuation inputs.",
         chunk_size=1600,
         chunk_overlap=200,
-    )
+    ),
+    "appraisal": DocumentType(
+        key="appraisal",
+        label="Appraisal",
+        extraction_instructions="Extract appraised value, valuation method, and effective date.",
+        chunk_size=1600,
+        chunk_overlap=200,
+    ),
+    "lease_comp": DocumentType(
+        key="lease_comp",
+        label="Lease Comp",
+        extraction_instructions="Extract comparable lease terms, rates, and concessions.",
+        chunk_size=1400,
+        chunk_overlap=150,
+    ),
+    "sale_comp": DocumentType(
+        key="sale_comp",
+        label="Sale Comp",
+        extraction_instructions="Extract comparable sale prices, cap rates, and transaction dates.",
+        chunk_size=1400,
+        chunk_overlap=150,
+    ),
+    "flyer": DocumentType(
+        key="flyer",
+        label="Flyer",
+        extraction_instructions="Extract headline property facts, broker info, and marketing metrics.",
+        chunk_size=1200,
+        chunk_overlap=150,
+    ),
+    "other": DocumentType(
+        key="other",
+        label="Other",
+        extraction_instructions="Extract any clear property identity and financial facts.",
+        chunk_size=1200,
+        chunk_overlap=150,
+    ),
 }
 
 

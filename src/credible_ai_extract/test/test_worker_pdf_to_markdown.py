@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from credible_ai_extract.backend.document_types import get_document_type
-from credible_ai_extract.backend.pdf_to_markdown.convertor import pdf_bytes_to_markdown_documents
+from credible_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
 
 pytest.importorskip("llama_cloud")
 

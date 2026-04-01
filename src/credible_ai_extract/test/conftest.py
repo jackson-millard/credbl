@@ -18,6 +18,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="Directory to write generated .md files (one per input PDF).",
     )
+    parser.addoption(
+        "--markdown",
+        action="append",
+        default=None,
+        help="Path to a markdown file to chunk (repeatable). Default: bundled sample markdown under test/markdowns/.",
+    )
 
 
 @pytest.fixture
@@ -41,3 +47,18 @@ def markdown_out_dir(request: pytest.FixtureRequest) -> Path | None:
     if raw is None:
         return None
     return Path(raw).expanduser().resolve()
+
+
+@pytest.fixture
+def markdown_paths(request: pytest.FixtureRequest) -> list[Path]:
+    raw = request.config.getoption("--markdown")
+    if raw:
+        return [Path(p).expanduser().resolve() for p in raw]
+    default = (
+        Path(__file__).resolve().parent
+        / "markdowns"
+        / "markdown.md"
+    )
+    if not default.is_file():
+        pytest.skip(f"Default markdown not found: {default} (pass --markdown PATH)")
+    return [default]

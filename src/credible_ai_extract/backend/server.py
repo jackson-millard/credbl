@@ -31,6 +31,8 @@ from credible_ai_extract.backend.db.models import TenantUpload
 from credible_ai_extract.backend.db.session import close_db, get_db, init_db
 from credible_ai_extract.backend.deps import get_tenant_id
 from credible_ai_extract.backend.document_types import list_document_types
+from credible_ai_extract.backend.metadata_ingestion import UploadMetadataInput, normalize_document_type
+from credible_ai_extract.backend.utils import env_bool
 
 load_dotenv()
 
@@ -75,7 +77,7 @@ async def lifespan(app: FastAPI):
     """DB pool + optional in-process SQS worker."""
     logger.info("Starting lifespan")
     print("Starting lifespan")
-    if _env_bool("CREDIBLE_RUN_MIGRATIONS_ON_STARTUP", default=True):
+    if env_bool("CREDIBLE_RUN_MIGRATIONS_ON_STARTUP", default=True):
         # Alembic uses sync SQLAlchemy/psycopg2; run off the event loop.
         logger.info("Running Alembic migrations (upgrade head)...")
         try:
@@ -95,7 +97,7 @@ async def lifespan(app: FastAPI):
             raise
         logger.info("Alembic migrations completed.")
     await init_db()
-    if _env_bool("CREDIBLE_START_WORKER_WITH_SERVER", default=True):
+    if env_bool("CREDIBLE_START_WORKER_WITH_SERVER", default=True):
         worker_thread = threading.Thread(
             target=_run_worker_entrypoint,
             name="credible-sqs-worker",
@@ -183,6 +185,7 @@ async def api_ask(body: AskRequest) -> AskResponse:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:  # pragma: no cover
         logger.exception("RAG query failed")
+        print(exc)
         raise HTTPException(status_code=500, detail="RAG query failed.") from exc
 
     answer = raw.get("answer", "")
@@ -193,17 +196,6 @@ async def api_ask(body: AskRequest) -> AskResponse:
         conversation_id=body.conversation_id,
     )
 
-@app.post("/upload")
-async def upload(
-    tenant_id: Annotated[str, Depends(get_tenant_id)],
-    session: Annotated[AsyncSession, Depends(get_db)],
-    file: UploadFile = File(...),
-    document_type: str = Form(...),
-    dry_run: str = Form("false"),
-    content_sha256: str | None = Form(None),
-) -> JSONResponse:
-    return await _upload_pdf(file, document_type, dry_run, content_sha256, tenant_id, session)
-
 
 @app.post("/api/upload")
 async def api_upload(
@@ -211,20 +203,63 @@ async def api_upload(
     session: Annotated[AsyncSession, Depends(get_db)],
     file: UploadFile = File(...),
     document_type: str = Form(...),
+    property_address: str = Form(...),
+    property_name: str | None = Form(None),
+    owner: str | None = Form(None),
+    city: str | None = Form(None),
+    state: str | None = Form(None),
+    zip: str | None = Form(None),
+    market: str | None = Form(None),
+    submarket: str | None = Form(None),
     dry_run: str = Form("false"),
     content_sha256: str | None = Form(None),
 ) -> JSONResponse:
-    return await _upload_pdf(file, document_type, dry_run, content_sha256, tenant_id, session)
+    return await _upload_pdf(
+        file=file,
+        document_type=document_type,
+        property_address=property_address,
+        property_name=property_name,
+        owner=owner,
+        city=city,
+        state=state,
+        zip=zip,
+        market=market,
+        submarket=submarket,
+        _dry_run=dry_run,
+        content_sha256=content_sha256,
+        tenant_id=tenant_id,
+        session=session,
+    )
 
 async def _upload_pdf(
     file: UploadFile,
     document_type: str,
+    property_address: str,
+    property_name: str | None,
+    owner: str | None,
+    city: str | None,
+    market: str | None,
+    state: str | None,
+    zip: str | None,
+    submarket: str | None,
     _dry_run: str,
     content_sha256: str | None,
     tenant_id: str,
     session: AsyncSession,
 ) -> JSONResponse:
     try:
+        upload_meta = UploadMetadataInput(
+            property_address=property_address,
+            document_type=normalize_document_type(document_type),
+            property_name=property_name,
+            owner=owner,
+            city=city,
+            state=state,
+            zip=zip,
+            market=market,
+            submarket=submarket,
+        )
+
         contents = await file.read()
         digest = hashlib.sha256(contents).hexdigest()
         if content_sha256 is not None and content_sha256.strip():
@@ -251,7 +286,7 @@ async def _upload_pdf(
                 },
             )
 
-        s3_key = _build_s3_key(tenant_id, document_type, digest)
+        s3_key = _build_s3_key(tenant_id, upload_meta.document_type.value, digest)
         bucket = _s3_bucket_from_env()
         region = _aws_region_from_env()
         s3_client = boto3.client("s3", region_name=region)
@@ -263,7 +298,15 @@ async def _upload_pdf(
             ExtraArgs={
                 "ContentType": "application/pdf",
                 "Metadata": {
-                    "document-type": document_type,
+                    "document-type": upload_meta.document_type.value,
+                    "property-address": upload_meta.property_address,
+                    "property-name": upload_meta.property_name or "",
+                    "owner": upload_meta.owner or "",
+                    "city": upload_meta.city or "",
+                    "state": upload_meta.state or "",
+                    "zip": upload_meta.zip or "",
+                    "market": upload_meta.market or "",
+                    "submarket": upload_meta.submarket or "",
                     "source": "web-ui",
                     "content-sha256": digest,
                     "tenant-id": tenant_id,
@@ -274,7 +317,7 @@ async def _upload_pdf(
         row = TenantUpload(
             tenant_id=tenant_id,
             content_sha256=digest,
-            document_type=document_type,
+            document_type=upload_meta.document_type.value,
             s3_key=s3_key,
             file_name=file.filename or "document.pdf",
         )
@@ -346,12 +389,6 @@ def _build_s3_key(tenant_id: str, document_type: str, content_sha256_hex: str) -
     filename = f"{content_sha256_hex}.pdf"
     parts = [p for p in [prefix, tenant_id, document_type, filename] if p]
     return "/".join(parts)
-
-def _env_bool(name: str, default: bool = False) -> bool:
-    value = os.getenv(name)
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _run_worker_entrypoint() -> None:
