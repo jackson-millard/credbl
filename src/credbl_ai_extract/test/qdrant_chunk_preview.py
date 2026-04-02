@@ -22,6 +22,7 @@ def build_preview_text_nodes_for_markdown_documents(
     key: str,
     object_id: str,
     document_metadata: NormalizedDocumentMetadata,
+    org_id: str = "preview-org",
 ) -> List[TextNode]:
     return markdown_documents_to_nodes(
         documents,
@@ -30,4 +31,5 @@ def build_preview_text_nodes_for_markdown_documents(
         key=key,
         object_id=object_id,
         document_metadata=document_metadata,
+        org_id=org_id,
     )

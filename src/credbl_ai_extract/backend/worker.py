@@ -221,6 +221,12 @@ def _process_single_s3_object(
         source_file=key,
     )
 
+    org_id = (metadata.get("org-id") or "").strip()
+    if not org_id:
+        raise RuntimeError(
+            f"Missing org-id in S3 metadata for s3://{bucket}/{key} (required for Qdrant scope)."
+        )
+
     object_id = f"s3://{bucket}/{key}"
     n = ingest_markdown_documents_to_qdrant(
         documents,
@@ -229,6 +235,7 @@ def _process_single_s3_object(
         key=key,
         object_id=object_id,
         document_metadata=normalized_metadata,
+        org_id=org_id,
         embed_model=embed_model,
         vector_store=vector_store,
     )

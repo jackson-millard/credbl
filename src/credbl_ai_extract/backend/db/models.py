@@ -13,14 +13,14 @@ class Base(DeclarativeBase):
 
 
 class TenantUpload(Base):
-    """One row per successful PDF upload, scoped by tenant + content hash."""
+    """One row per successful PDF upload, scoped by org + content hash."""
 
     __tablename__ = "uploads"
     __table_args__ = (
         UniqueConstraint(
-            "tenant_id",
+            "org_id",
             "content_sha256",
-            name="uq_uploads_tenant_sha256",
+            name="uq_uploads_org_sha256",
         ),
     )
 
@@ -29,11 +29,12 @@ class TenantUpload(Base):
         primary_key=True,
         default=uuid.uuid4,
     )
-    tenant_id: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    org_id: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
     content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     document_type: Mapped[str] = mapped_column(String(255), nullable=False)
     s3_key: Mapped[str] = mapped_column(Text, nullable=False)
     file_name: Mapped[str] = mapped_column(String(1024), nullable=False)
+    uploaded_by_user_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

@@ -36,6 +36,7 @@ def markdown_documents_to_nodes(
     key: str,
     object_id: str,
     document_metadata: NormalizedDocumentMetadata,
+    org_id: str,
 ) -> List[BaseNode]:
     """Split markdown with LlamaIndex ``HierarchicalNodeParser`` (leaf nodes only), attach OM metadata."""
     
@@ -45,6 +46,7 @@ def markdown_documents_to_nodes(
     for doc in documents:
         base_meta = {
             **doc.metadata,
+            "org_id": org_id,
             "bucket": doc.metadata.get("bucket", bucket),
             "key": doc.metadata.get("key", key),
             "document_type": doc.metadata.get("document_type", doc_type.key),
@@ -103,6 +105,7 @@ def ingest_markdown_documents_to_qdrant(
     key: str,
     object_id: str,
     document_metadata: NormalizedDocumentMetadata,
+    org_id: str,
     embed_model: GoogleGenAIEmbedding,
     vector_store: QdrantVectorStore,
 ) -> int:
@@ -114,6 +117,7 @@ def ingest_markdown_documents_to_qdrant(
         key=key,
         object_id=object_id,
         document_metadata=document_metadata,
+        org_id=org_id,
     )
     storage_context = StorageContext.from_defaults(vector_store=vector_store)
     VectorStoreIndex(

@@ -9,11 +9,12 @@ type DocumentTypeItem = { key: string; label: string };
 
 type UploadRow = {
   id: string;
-  tenant_id: string;
+  org_id: string;
   content_sha256: string;
   document_type: string;
   s3_key: string;
   file_name: string;
+  uploaded_by_user_id?: string | null;
   created_at: string;
 };
 

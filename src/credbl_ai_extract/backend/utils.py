@@ -69,9 +69,9 @@ def aws_region_from_env() -> Optional[str]:
     return region or None
 
 
-def build_s3_key(tenant_id: str, document_type: str, content_sha256_hex: str) -> str:
-    """Tenant-scoped key; worker infers document type from path segment before filename."""
+def build_s3_key(org_id: str, document_type: str, content_sha256_hex: str) -> str:
+    """Org-scoped key; worker infers document type from path segment before filename."""
     prefix = s3_prefix_from_env()
     filename = f"{content_sha256_hex}.pdf"
-    parts = [p for p in [prefix, tenant_id, document_type, filename] if p]
+    parts = [p for p in [prefix, org_id, document_type, filename] if p]
     return "/".join(parts)
