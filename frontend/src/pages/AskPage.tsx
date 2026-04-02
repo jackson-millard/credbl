@@ -1,7 +1,8 @@
+import { useAuth } from "@clerk/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { apiUrl } from "../lib/api";
+import { apiHeaders, apiUrl } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 
 const CONVERSATION_ID_KEY = "credible_ask_conversation_id";
@@ -113,6 +114,7 @@ function SourcesBlock({
 }
 
 export default function AskPage() {
+  const { getToken, userId, orgId } = useAuth();
   const [prompt, setPrompt] = useState("");
   const [status, setStatus] = useState("");
   const [statusError, setStatusError] = useState(false);
@@ -162,9 +164,13 @@ export default function AskPage() {
     setPrompt("");
 
     try {
+      const auth = await apiHeaders(getToken, orgId, userId);
       const res = await fetch(apiUrl("/api/ask"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...auth,
+        },
         body: JSON.stringify({
           prompt: trimmed,
           conversation_id: conversationId,
@@ -210,7 +216,7 @@ export default function AskPage() {
     } finally {
       setLoading(false);
     }
-  }, [conversationId, prompt]);
+  }, [conversationId, prompt, getToken, orgId, userId]);
 
   const clearChat = useCallback(() => {
     setMessages([]);

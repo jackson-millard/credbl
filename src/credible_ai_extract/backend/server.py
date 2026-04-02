@@ -29,14 +29,32 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from credible_ai_extract.backend.db.models import TenantUpload
 from credible_ai_extract.backend.db.session import close_db, get_db, init_db
-from credible_ai_extract.backend.deps import get_tenant_id
+from credible_ai_extract.backend.deps import (
+    get_optional_org_id,
+    get_optional_user_id,
+    get_tenant_id,
+)
 from credible_ai_extract.backend.document_types import list_document_types
 from credible_ai_extract.backend.metadata_ingestion import UploadMetadataInput, normalize_document_type
 from credible_ai_extract.backend.utils import env_bool
 
 load_dotenv()
 
-logging.basicConfig(level=logging.INFO)
+
+def _configure_app_logging() -> None:
+    """Emit INFO+ for ``credible_ai_extract`` on stderr; uvicorn owns root logging."""
+    pkg = logging.getLogger("credible_ai_extract")
+    if pkg.handlers:
+        return
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setLevel(logging.INFO)
+    handler.setFormatter(logging.Formatter("%(levelname)s:%(name)s:%(message)s"))
+    pkg.addHandler(handler)
+    pkg.setLevel(logging.INFO)
+    pkg.propagate = False
+
+
+_configure_app_logging()
 logger = logging.getLogger(__name__)
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -76,7 +94,6 @@ class UploadOut(BaseModel):
 async def lifespan(app: FastAPI):
     """DB pool + optional in-process SQS worker."""
     logger.info("Starting lifespan")
-    print("Starting lifespan")
     if env_bool("CREDIBLE_RUN_MIGRATIONS_ON_STARTUP", default=True):
         # Alembic uses sync SQLAlchemy/psycopg2; run off the event loop.
         logger.info("Running Alembic migrations (upgrade head)...")
@@ -133,8 +150,11 @@ def api_document_types() -> list[DocumentTypeItem]:
 @app.get("/api/uploads", response_model=list[UploadOut])
 async def list_uploads(
     tenant_id: Annotated[str, Depends(get_tenant_id)],
+    org_id: Annotated[str | None, Depends(get_optional_org_id)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[UploadOut]:
+    logger.debug("list_uploads tenant=%s org=%s user=%s", tenant_id, org_id, user_id)
     result = await session.execute(
         select(TenantUpload)
         .where(TenantUpload.tenant_id == tenant_id)
@@ -159,8 +179,11 @@ async def list_uploads(
 async def delete_upload(
     upload_id: uuid.UUID,
     tenant_id: Annotated[str, Depends(get_tenant_id)],
+    org_id: Annotated[str | None, Depends(get_optional_org_id)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
+    logger.debug("delete_upload tenant=%s org=%s user=%s", tenant_id, org_id, user_id)
     result = await session.execute(
         delete(TenantUpload).where(
             TenantUpload.id == upload_id,
@@ -171,7 +194,13 @@ async def delete_upload(
         raise HTTPException(status_code=404, detail="Upload not found.")
 
 @app.post("/api/ask", response_model=AskResponse)
-async def api_ask(body: AskRequest) -> AskResponse:
+async def api_ask(
+    body: AskRequest,
+    tenant_id: Annotated[str, Depends(get_tenant_id)],
+    org_id: Annotated[str | None, Depends(get_optional_org_id)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
+) -> AskResponse:
+    logger.debug("api_ask tenant=%s org=%s user=%s", tenant_id, org_id, user_id)
     try:
         from credible_ai_extract.backend.rag import answer_from_qdrant
     except ImportError as exc:
@@ -200,6 +229,8 @@ async def api_ask(body: AskRequest) -> AskResponse:
 @app.post("/api/upload")
 async def api_upload(
     tenant_id: Annotated[str, Depends(get_tenant_id)],
+    org_id: Annotated[str | None, Depends(get_optional_org_id)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
     session: Annotated[AsyncSession, Depends(get_db)],
     file: UploadFile = File(...),
     document_type: str = Form(...),
@@ -214,6 +245,7 @@ async def api_upload(
     dry_run: str = Form("false"),
     content_sha256: str | None = Form(None),
 ) -> JSONResponse:
+    logger.debug("api_upload tenant=%s org=%s user=%s", tenant_id, org_id, user_id)
     return await _upload_pdf(
         file=file,
         document_type=document_type,
