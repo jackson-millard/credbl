@@ -29,9 +29,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from credbl_ai_extract.backend.db.models import TenantUpload
 from credbl_ai_extract.backend.db.session import close_db, get_db, init_db
 from credbl_ai_extract.backend.deps import (
-    get_optional_org_id,
+    get_org_id,
+    get_optional_tenant_id,
     get_optional_user_id,
-    get_tenant_id,
 )
 from credbl_ai_extract.backend.document_types import list_document_types
 from credbl_ai_extract.backend.metadata_ingestion import UploadMetadataInput, normalize_document_type
@@ -82,11 +82,12 @@ class UploadOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    tenant_id: str
+    org_id: str
     content_sha256: str
     document_type: str
     s3_key: str
     file_name: str
+    uploaded_by_user_id: str | None = None
     created_at: datetime
 
 @asynccontextmanager
@@ -148,26 +149,26 @@ def api_document_types() -> list[DocumentTypeItem]:
 
 @app.get("/api/uploads", response_model=list[UploadOut])
 async def list_uploads(
-    tenant_id: Annotated[str, Depends(get_tenant_id)],
-    org_id: Annotated[str | None, Depends(get_optional_org_id)],
+    org_id: Annotated[str, Depends(get_org_id)],
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[UploadOut]:
-    logger.debug("list_uploads tenant=%s org=%s user=%s", tenant_id, org_id, user_id)
+    logger.info("list_uploads org=%s user=%s", org_id, user_id)
     result = await session.execute(
         select(TenantUpload)
-        .where(TenantUpload.tenant_id == tenant_id)
+        .where(TenantUpload.org_id == org_id)
         .order_by(TenantUpload.created_at.desc())
     )
     rows = result.scalars().all()
     return [
         UploadOut(
             id=str(r.id),
-            tenant_id=r.tenant_id,
+            org_id=r.org_id,
             content_sha256=r.content_sha256,
             document_type=r.document_type,
             s3_key=r.s3_key,
             file_name=r.file_name,
+            uploaded_by_user_id=r.uploaded_by_user_id,
             created_at=r.created_at,
         )
         for r in rows
@@ -177,16 +178,15 @@ async def list_uploads(
 @app.delete("/api/uploads/{upload_id}", status_code=204)
 async def delete_upload(
     upload_id: uuid.UUID,
-    tenant_id: Annotated[str, Depends(get_tenant_id)],
-    org_id: Annotated[str | None, Depends(get_optional_org_id)],
+    org_id: Annotated[str, Depends(get_org_id)],
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
-    logger.debug("delete_upload tenant=%s org=%s user=%s", tenant_id, org_id, user_id)
+    logger.debug("delete_upload org=%s user=%s", org_id, user_id)
     result = await session.execute(
         delete(TenantUpload).where(
             TenantUpload.id == upload_id,
-            TenantUpload.tenant_id == tenant_id,
+            TenantUpload.org_id == org_id,
         )
     )
     if (result.rowcount or 0) == 0:
@@ -195,11 +195,10 @@ async def delete_upload(
 @app.post("/api/ask", response_model=AskResponse)
 async def api_ask(
     body: AskRequest,
-    tenant_id: Annotated[str, Depends(get_tenant_id)],
-    org_id: Annotated[str | None, Depends(get_optional_org_id)],
+    org_id: Annotated[str, Depends(get_org_id)],
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
 ) -> AskResponse:
-    logger.debug("api_ask tenant=%s org=%s user=%s", tenant_id, org_id, user_id)
+    logger.debug("api_ask org=%s user=%s", org_id, user_id)
     try:
         from credbl_ai_extract.backend.rag import answer_from_qdrant
     except ImportError as exc:
@@ -208,7 +207,12 @@ async def api_ask(
             detail="RAG dependencies are not installed. Install with: pip install -e '.[worker]'",
         ) from exc
     try:
-        raw = await asyncio.to_thread(answer_from_qdrant, body.prompt, body.conversation_id)
+        raw = await asyncio.to_thread(
+            answer_from_qdrant,
+            body.prompt,
+            body.conversation_id,
+            org_id,
+        )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:  # pragma: no cover
@@ -227,8 +231,8 @@ async def api_ask(
 
 @app.post("/api/upload")
 async def api_upload(
-    tenant_id: Annotated[str, Depends(get_tenant_id)],
-    org_id: Annotated[str | None, Depends(get_optional_org_id)],
+    org_id: Annotated[str, Depends(get_org_id)],
+    tenant_id: Annotated[str | None, Depends(get_optional_tenant_id)],
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
     session: Annotated[AsyncSession, Depends(get_db)],
     file: UploadFile = File(...),
@@ -244,7 +248,7 @@ async def api_upload(
     dry_run: str = Form("false"),
     content_sha256: str | None = Form(None),
 ) -> JSONResponse:
-    logger.debug("api_upload tenant=%s org=%s user=%s", tenant_id, org_id, user_id)
+    logger.debug("api_upload org=%s tenant=%s user=%s", org_id, tenant_id, user_id)
     return await _upload_pdf(
         file=file,
         document_type=document_type,
@@ -258,7 +262,9 @@ async def api_upload(
         submarket=submarket,
         _dry_run=dry_run,
         content_sha256=content_sha256,
+        org_id=org_id,
         tenant_id=tenant_id,
+        user_id=user_id,
         session=session,
     )
 
@@ -275,7 +281,9 @@ async def _upload_pdf(
     submarket: str | None,
     _dry_run: str,
     content_sha256: str | None,
-    tenant_id: str,
+    org_id: str,
+    tenant_id: str | None,
+    user_id: str | None,
     session: AsyncSession,
 ) -> JSONResponse:
     try:
@@ -302,7 +310,7 @@ async def _upload_pdf(
 
         existing = await session.execute(
             select(TenantUpload).where(
-                TenantUpload.tenant_id == tenant_id,
+                TenantUpload.org_id == org_id,
                 TenantUpload.content_sha256 == digest,
             )
         )
@@ -317,7 +325,7 @@ async def _upload_pdf(
                 },
             )
 
-        s3_key = build_s3_key(tenant_id, upload_meta.document_type.value, digest)
+        s3_key = build_s3_key(org_id, upload_meta.document_type.value, digest)
         bucket = s3_bucket_from_env()
         region = aws_region_from_env()
         s3_client = boto3.client("s3", region_name=region)
@@ -340,17 +348,19 @@ async def _upload_pdf(
                     "submarket": upload_meta.submarket or "",
                     "source": "web-ui",
                     "content-sha256": digest,
-                    "tenant-id": tenant_id,
+                    "tenant-id": tenant_id or "",
+                    "org-id": org_id,
                 },
             },
         )
 
         row = TenantUpload(
-            tenant_id=tenant_id,
+            org_id=org_id,
             content_sha256=digest,
             document_type=upload_meta.document_type.value,
             s3_key=s3_key,
             file_name=file.filename or "document.pdf",
+            uploaded_by_user_id=user_id,
         )
         session.add(row)
         try:
@@ -359,7 +369,7 @@ async def _upload_pdf(
             await session.rollback()
             existing2 = await session.execute(
                 select(TenantUpload).where(
-                    TenantUpload.tenant_id == tenant_id,
+                    TenantUpload.org_id == org_id,
                     TenantUpload.content_sha256 == digest,
                 )
             )

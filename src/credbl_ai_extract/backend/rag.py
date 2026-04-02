@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import os
 from functools import lru_cache
 from typing import Any, Dict, List
@@ -17,6 +18,7 @@ from llama_index.core.response_synthesizers import get_response_synthesizer
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.prompts.prompt_type import PromptType
 from llama_index.core.response_synthesizers.type import ResponseMode
+from llama_index.core.vector_stores import FilterOperator, MetadataFilter, MetadataFilters
 from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
 from llama_index.llms.google_genai import GoogleGenAI
 from llama_index.vector_stores.qdrant import QdrantVectorStore
@@ -46,21 +48,32 @@ STRICT_CONTEXT_QA_PROMPT = PromptTemplate(
 MAX_HISTORY_TURNS = 8
 _CHAT_HISTORIES: dict[str, BaseChatMessageHistory] = {}
 
-def answer_from_qdrant(prompt: str, conversation_id: str) -> Dict[str, Any]:
+rag_org_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("rag_org_id", default=None)
+
+
+def answer_from_qdrant(prompt: str, conversation_id: str, org_id: str) -> Dict[str, Any]:
     """
     Retrieve context from Qdrant via LlamaIndex, then answer with Gemini using only that context.
+    ``org_id`` must match the ``org_id`` payload on Qdrant points.
     """
-    runnable = _cached_history_runnable()
-    return runnable.invoke(
-        {"prompt": prompt.strip()},
-        config={"configurable": {"session_id": conversation_id}},
-    )
+    token = rag_org_id.set(org_id)
+    try:
+        runnable = _cached_history_runnable()
+        return runnable.invoke(
+            {"prompt": prompt.strip()},
+            config={"configurable": {"session_id": f"{org_id}:{conversation_id}"}},
+        )
+    finally:
+        rag_org_id.reset(token)
+
 
 def clear_rag_cache() -> None:
     """Drop cached clients (e.g. after env change in tests)."""
+    _cached_vector_index.cache_clear()
     _cached_query_engine.cache_clear()
     _cached_history_runnable.cache_clear()
     _CHAT_HISTORIES.clear()
+
 
 def _env_int(name: str, default: int) -> int:
     raw = os.getenv(name)
@@ -97,8 +110,16 @@ def _build_chat_llm() -> GoogleGenAI:
     return GoogleGenAI(model=model, api_key=api_key, built_in_tool=None)
 
 
+def _metadata_filters_for_org(org_id: str) -> MetadataFilters:
+    return MetadataFilters(
+        filters=[
+            MetadataFilter(key="org_id", operator=FilterOperator.EQ, value=org_id),
+        ]
+    )
+
+
 @lru_cache(maxsize=1)
-def _cached_query_engine():
+def _cached_vector_index() -> VectorStoreIndex:
     collection = os.getenv("CREDBL_VECTORDB_COLLECTION", "credbl_doc_chunks").strip()
     if not collection:
         raise RuntimeError("Missing CREDBL_VECTORDB_COLLECTION.")
@@ -106,15 +127,20 @@ def _cached_query_engine():
     qdrant = _build_qdrant_client()
     vector_store = QdrantVectorStore(client=qdrant, collection_name=collection)
     embed_model = _build_embed_model()
-    llm = _build_chat_llm()
+    return VectorStoreIndex.from_vector_store(vector_store, embed_model=embed_model)
 
-    index = VectorStoreIndex.from_vector_store(vector_store, embed_model=embed_model)
+
+@lru_cache(maxsize=128)
+def _cached_query_engine(org_id: str) -> RetrieverQueryEngine:
+    index = _cached_vector_index()
+    llm = _build_chat_llm()
     top_k = _env_int("CREDBL_RAG_TOP_K", 5)
     final_similarity_cutoff = float(os.getenv("CREDBL_RAG_SIMILARITY_CUTOFF", "0.65"))
 
     retriever = VectorIndexRetriever(
         index=index,
         similarity_top_k=top_k,
+        filters=_metadata_filters_for_org(org_id),
     )
 
     node_postprocessors = [
@@ -132,6 +158,7 @@ def _cached_query_engine():
         response_synthesizer=response_synthesizer,
         node_postprocessors=node_postprocessors,
     )
+
 
 def _build_query_with_history(prompt: str, chat_history: List[BaseMessage] | None) -> str:
     clean_prompt = prompt.strip()
@@ -164,7 +191,11 @@ def _run_query_with_history(payload: Dict[str, Any]) -> Dict[str, Any]:
     if not query_text:
         return {"answer": "", "sources": []}
 
-    engine = _cached_query_engine()
+    oid = rag_org_id.get()
+    if not oid:
+        raise RuntimeError("Missing RAG org scope (org_id).")
+
+    engine = _cached_query_engine(oid)
     response = engine.query(query_text)
     sources: List[Dict[str, Any]] = []
     for ns in response.source_nodes:

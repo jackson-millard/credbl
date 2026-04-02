@@ -49,7 +49,7 @@ PYTHONPATH=src alembic upgrade head
 
 Use `postgresql+psycopg2://` for Alembic; the app uses `postgresql+asyncpg://` at runtime (see [`src/credbl_ai_extract/backend/db/session.py`](src/credbl_ai_extract/backend/db/session.py)).
 
-**Multi-tenant:** API routes that touch uploads expect `X-Tenant-ID` on each request, or set `CREDBL_DEFAULT_TENANT_ID` in the environment for single-tenant local dev. The frontend reads **`VITE_TENANT_ID`** and sends it as `X-Tenant-ID` (add to `frontend/.env`).
+**Org scope:** Routes that touch uploads, lists, delete, or RAG require **`X-Org-ID`**, or set **`CREDBL_DEFAULT_ORG_ID`** on the server for local dev. Optional **`X-Tenant-ID`** is audit-only (S3 metadata); use **`CREDBL_DEFAULT_TENANT_ID`** / **`VITE_TENANT_ID`** if you want that label without sending the header. The frontend should set **`VITE_ORG_ID`** when Clerk has no active org (local dev), or rely on Clerk’s `orgId` when present.
 
 **1. API** (from repo root, venv active):
 
@@ -67,7 +67,7 @@ npm install
 npm run dev
 ```
 
-Create `frontend/.env` with e.g. `VITE_TENANT_ID=dev-tenant-1` (must match server tenant resolution).
+Create `frontend/.env` with **`VITE_ORG_ID`** (required when not using Clerk’s active org) and optionally `VITE_TENANT_ID` for audit metadata. The server must receive the same org via `X-Org-ID` or `CREDBL_DEFAULT_ORG_ID`.
 
 Open the URL Vite prints (usually `http://localhost:5173`).
 
@@ -106,6 +106,14 @@ Run:
 ```bash
 credbl-worker
 ```
+
+### Qdrant org isolation (RAG)
+
+Chunks are stored with payload field `org_id` matching the active org (`X-Org-ID`). The API filters retrieval by that field.
+
+**Payload index (recommended in production):** create a keyword index on `org_id` so filtered vector search stays fast, for example via the Qdrant REST API or dashboard for your `CREDBL_VECTORDB_COLLECTION`.
+
+**Legacy points:** vectors that only have the old payload key `tenant_id` (or no org field) will not match the `org_id` filter until those PDFs are **re-processed** from S3 (re-upload or replay the worker on existing keys).
 
 ## Library usage
 

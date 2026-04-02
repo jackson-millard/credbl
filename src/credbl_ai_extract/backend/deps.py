@@ -23,13 +23,31 @@ def get_tenant_id(
     )
 
 
-def get_optional_org_id(
+def get_org_id(
     x_org_id: str | None = Header(None, alias="X-Org-ID"),
-) -> str | None:
-    """Clerk organization id from the client; verify against the session JWT in production."""
+) -> str:
+    """Active organization id (required for scoped data). Prefer JWT-verified values in production."""
     if x_org_id and x_org_id.strip():
         return x_org_id.strip()
-    return None
+    default = os.getenv("CREDBL_DEFAULT_ORG_ID", "").strip()
+    if default:
+        return default
+    raise HTTPException(
+        status_code=400,
+        detail=(
+            "Missing X-Org-ID header. Set it per request, or set CREDBL_DEFAULT_ORG_ID for local dev."
+        ),
+    )
+
+
+def get_optional_tenant_id(
+    x_tenant_id: str | None = Header(None, alias="X-Tenant-ID"),
+) -> str | None:
+    """Optional tenant label for audit metadata (S3); not used for access scope."""
+    if x_tenant_id and x_tenant_id.strip():
+        return x_tenant_id.strip()
+    default = os.getenv("CREDBL_DEFAULT_TENANT_ID", "").strip()
+    return default or None
 
 
 def get_optional_user_id(
