@@ -7,9 +7,9 @@ from typing import List
 from llama_index.core import Document
 from llama_index.core.schema import TextNode
 
-from credible_ai_extract.backend.document_types import DocumentType
-from credible_ai_extract.backend.metadata_ingestion import NormalizedDocumentMetadata
-from credible_ai_extract.backend.workerFunctions.markdown_ingester import (
+from credbl_ai_extract.backend.document_types import DocumentType
+from credbl_ai_extract.backend.metadata_ingestion import NormalizedDocumentMetadata
+from credbl_ai_extract.backend.workerFunctions.markdown_ingester import (
     markdown_documents_to_nodes,
 )
 

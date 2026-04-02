@@ -1,5 +1,5 @@
 import os
-from typing import Literal
+from typing import Literal, Optional
 from llama_index.llms.google_genai import GoogleGenAI
 
 
@@ -40,7 +40,7 @@ def llama_cloud_organization_id() -> str | None:
 
 
 def default_tier() -> ParseTier:
-    raw = (os.getenv("CREDIBLE_LLAMA_PARSE_TIER") or "agentic_plus").strip().lower()
+    raw = (os.getenv("CREDBL_LLAMA_PARSE_TIER") or "agentic_plus").strip().lower()
     if raw in ("fast", "cost_effective", "agentic", "agentic_plus"):
         return raw  # type: ignore[return-value]
     return "agentic_plus"
@@ -51,3 +51,27 @@ def require_llama_cloud_api_key() -> str:
     if not key:
         raise RuntimeError("Missing LLAMA_CLOUD_API_KEY for LlamaParse.")
     return key
+
+def s3_bucket_from_env() -> str:
+    bucket = os.getenv("CREDBL_S3_BUCKET", "").strip()
+    if not bucket:
+        raise RuntimeError("Missing CREDBL_S3_BUCKET (set it in .env or environment variables).")
+    return bucket
+
+
+def s3_prefix_from_env() -> str:
+    prefix = os.getenv("CREDBL_S3_PREFIX", "").strip().strip("/")
+    return prefix
+
+
+def aws_region_from_env() -> Optional[str]:
+    region = (os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "").strip()
+    return region or None
+
+
+def build_s3_key(tenant_id: str, document_type: str, content_sha256_hex: str) -> str:
+    """Tenant-scoped key; worker infers document type from path segment before filename."""
+    prefix = s3_prefix_from_env()
+    filename = f"{content_sha256_hex}.pdf"
+    parts = [p for p in [prefix, tenant_id, document_type, filename] if p]
+    return "/".join(parts)

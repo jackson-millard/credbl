@@ -5,8 +5,8 @@ import remarkGfm from "remark-gfm";
 import { apiHeaders, apiUrl } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 
-const CONVERSATION_ID_KEY = "credible_ask_conversation_id";
-const MESSAGES_KEY = "credible_ask_messages_v1";
+const CONVERSATION_ID_KEY = "credbl_ask_conversation_id";
+const MESSAGES_KEY = "credbl_ask_messages_v1";
 
 type SourceChunk = {
   text: string;

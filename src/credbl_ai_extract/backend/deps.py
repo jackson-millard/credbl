@@ -11,14 +11,14 @@ def get_tenant_id(
     """Tenant scope for multi-tenant APIs (typically Clerk org id). Prefer JWT-verified values in production."""
     if x_tenant_id and x_tenant_id.strip():
         return x_tenant_id.strip()
-    default = os.getenv("CREDIBLE_DEFAULT_TENANT_ID", "").strip()
+    default = os.getenv("CREDBL_DEFAULT_TENANT_ID", "").strip()
     if default:
         return default
     raise HTTPException(
         status_code=400,
         detail=(
             "Missing X-Tenant-ID header. Set it per request, or set "
-            "CREDIBLE_DEFAULT_TENANT_ID for single-tenant local dev."
+            "CREDBL_DEFAULT_TENANT_ID for single-tenant local dev."
         ),
     )
 

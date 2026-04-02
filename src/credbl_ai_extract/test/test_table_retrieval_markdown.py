@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from credible_ai_extract.backend.workerFunctions.table_retrieval_markdown import (
+from credbl_ai_extract.backend.workerFunctions.table_retrieval_markdown import (
     replace_html_tables_for_retrieval,
 )
 

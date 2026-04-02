@@ -4,7 +4,7 @@ Requires optional worker dependencies and ``LLAMA_CLOUD_API_KEY``.
 
 Examples::
 
-    PYTHONPATH=src pytest src/credible_ai_extract/test/test_worker_pdf_to_markdown.py -m integration -s
+    PYTHONPATH=src pytest src/credbl_ai_extract/test/test_worker_pdf_to_markdown.py -m integration -s
 
     PYTHONPATH=src pytest ... -m integration -s \\
         --pdf /path/to/a.pdf --pdf /path/to/b.pdf \\
@@ -20,8 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from credible_ai_extract.backend.document_types import get_document_type
-from credible_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
+from credbl_ai_extract.backend.document_types import get_document_type
+from credbl_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
 
 pytest.importorskip("llama_cloud")
 
@@ -33,7 +33,7 @@ def test_pdf_bytes_to_markdown_documents(
     if not os.getenv("LLAMA_CLOUD_API_KEY", "").strip():
         pytest.skip("Set LLAMA_CLOUD_API_KEY to call LlamaParse.")
 
-    result_type = os.getenv("CREDIBLE_LLAMA_PARSE_RESULT_TYPE", "markdown").strip()
+    result_type = os.getenv("CREDBL_LLAMA_PARSE_RESULT_TYPE", "markdown").strip()
     doc_type = get_document_type("offering_memorandum")
 
     if markdown_out_dir is not None:

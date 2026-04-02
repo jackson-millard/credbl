@@ -10,4 +10,4 @@ RUN pip install --no-cache-dir -e ".[pdf]"
 ENV PYTHONPATH=/app/src
 EXPOSE 8080
 
-CMD ["uvicorn", "credible_ai_extract.backend.server:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["uvicorn", "credbl_ai_extract.backend.server:app", "--host", "0.0.0.0", "--port", "8080"]

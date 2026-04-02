@@ -2,12 +2,12 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Debug FastAPI (credible_ai_extract.backend.server)",
+      "name": "Debug FastAPI (credbl_ai_extract.backend.server)",
       "type": "python",
       "request": "launch",
       "module": "uvicorn",
       "args": [
-        "credible_ai_extract.backend.server:app",
+        "credbl_ai_extract.backend.server:app",
         "--host",
         "127.0.0.1",
         "--port",
@@ -24,12 +24,12 @@
       "request": "launch",
       "module": "pytest",
       "args": [
-        "src/credible_ai_extract/test/test_worker_pdf_to_markdown.py",
+        "src/credbl_ai_extract/test/test_worker_pdf_to_markdown.py",
         "-m",
         "integration",
         "-s",
         "--pdf",
-        "${workspaceFolder}/src/credible_ai_extract/test/pdfs/OM_1551_Busse_Rd.pdf"
+        "${workspaceFolder}/src/credbl_ai_extract/test/pdfs/OM_1551_Busse_Rd.pdf"
       ],
       "env": {
         "PYTHONPATH": "${workspaceFolder}/src"
@@ -45,12 +45,12 @@
       "request": "launch",
       "module": "pytest",
       "args": [
-        "src/credible_ai_extract/test/test_qdrant_chunks_preview.py",
+        "src/credbl_ai_extract/test/test_qdrant_chunks_preview.py",
         "-m",
         "integration",
         "-s",
         "--markdown",
-        "${workspaceFolder}/src/credible_ai_extract/test/markdowns/busse3.md"
+        "${workspaceFolder}/src/credbl_ai_extract/test/markdowns/busse3.md"
       ],
       "env": {
         "PYTHONPATH": "${workspaceFolder}/src"

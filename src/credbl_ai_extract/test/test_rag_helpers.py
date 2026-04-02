@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip("langchain_core")
 pytest.importorskip("llama_index")
 
-from credible_ai_extract.backend.rag import (
+from credbl_ai_extract.backend.rag import (
     build_retrieval_query,
     expand_retrieval_queries,
     is_comparison_query,

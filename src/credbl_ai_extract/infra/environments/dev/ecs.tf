@@ -225,10 +225,10 @@ resource "aws_ecs_task_definition" "api" {
       environment = [
         { name = "AWS_DEFAULT_REGION", value = var.aws_region },
         { name = "AWS_REGION", value = var.aws_region },
-        { name = "CREDIBLE_S3_BUCKET", value = aws_s3_bucket.pdf_bucket.bucket },
-        { name = "CREDIBLE_S3_PREFIX", value = "uploads" },
-        { name = "CREDIBLE_PDF_QUEUE_NAME", value = aws_sqs_queue.pdf_queue.name },
-        { name = "CREDIBLE_START_WORKER_WITH_SERVER", value = tostring(var.ecs_start_worker_with_server) },
+        { name = "CREDBL_S3_BUCKET", value = aws_s3_bucket.pdf_bucket.bucket },
+        { name = "CREDBL_S3_PREFIX", value = "uploads" },
+        { name = "CREDBL_PDF_QUEUE_NAME", value = aws_sqs_queue.pdf_queue.name },
+        { name = "CREDBL_START_WORKER_WITH_SERVER", value = tostring(var.ecs_start_worker_with_server) },
       ]
 
       secrets = [

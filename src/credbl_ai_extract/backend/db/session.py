@@ -24,7 +24,7 @@ def database_url_async() -> str:
             f"@{host}:{port}/{db}"
         )
 
-    raw = (os.getenv("CREDIBLE_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
+    raw = (os.getenv("CREDBL_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
     if raw:
         if raw.startswith("postgresql://") and "asyncpg" not in raw.split("://", 1)[0]:
             raw = raw.replace("postgresql://", "postgresql+asyncpg://", 1)
@@ -34,7 +34,7 @@ def database_url_async() -> str:
 
     raise RuntimeError(
         "Set PGHOST/PGUSER/PGPASSWORD/PGDATABASE (recommended), or "
-        "CREDIBLE_DATABASE_URL / DATABASE_URL (and optional PGPORT)."
+        "CREDBL_DATABASE_URL / DATABASE_URL (and optional PGPORT)."
     )
 
 
