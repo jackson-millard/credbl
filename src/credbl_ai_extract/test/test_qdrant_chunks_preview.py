@@ -4,7 +4,7 @@ Does not call LlamaParse, Qdrant, or the embedding API.
 
 Examples::
 
-    PYTHONPATH=src pytest src/credible_ai_extract/test/test_qdrant_chunks_preview.py -m integration -s \\
+    PYTHONPATH=src pytest src/credbl_ai_extract/test/test_qdrant_chunks_preview.py -m integration -s \\
         --markdown /path/to/file.md
 """
 
@@ -16,13 +16,13 @@ from pathlib import Path
 import pytest
 from llama_index.core import Document
 
-from credible_ai_extract.backend.document_types import get_document_type
-from credible_ai_extract.backend.metadata_ingestion import (
+from credbl_ai_extract.backend.document_types import get_document_type
+from credbl_ai_extract.backend.metadata_ingestion import (
     DocumentTypeKey,
     UploadMetadataInput,
     normalized_document_metadata_from_upload,
 )
-from credible_ai_extract.test.qdrant_chunk_preview import (
+from credbl_ai_extract.test.qdrant_chunk_preview import (
     build_preview_text_nodes_for_markdown_documents,
 )
 

@@ -46,13 +46,13 @@ variable "db_max_allocated_storage" {
 variable "db_name" {
   description = "Database name (created on the instance)"
   type        = string
-  default     = "credible"
+  default     = "credbl"
 }
 
 variable "db_username" {
   description = "Master username (not 'rdsadmin' / 'postgres' reserved patterns avoided)"
   type        = string
-  default     = "credible"
+  default     = "credbl"
 }
 
 variable "db_publicly_accessible" {

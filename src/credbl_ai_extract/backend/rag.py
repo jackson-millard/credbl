@@ -70,9 +70,9 @@ def _env_int(name: str, default: int) -> int:
 
 
 def _build_qdrant_client() -> QdrantClient:
-    url = os.getenv("CREDIBLE_VECTORDB_URL", "http://localhost:6333").strip()
+    url = os.getenv("CREDBL_VECTORDB_URL", "http://localhost:6333").strip()
     if not url:
-        raise RuntimeError("Missing CREDIBLE_VECTORDB_URL.")
+        raise RuntimeError("Missing CREDBL_VECTORDB_URL.")
     api_key = os.getenv("QDRANT_API_KEY", "").strip() or None
     kwargs: Dict[str, Any] = {"url": url}
     if api_key:
@@ -99,9 +99,9 @@ def _build_chat_llm() -> GoogleGenAI:
 
 @lru_cache(maxsize=1)
 def _cached_query_engine():
-    collection = os.getenv("CREDIBLE_VECTORDB_COLLECTION", "credible_doc_chunks").strip()
+    collection = os.getenv("CREDBL_VECTORDB_COLLECTION", "credbl_doc_chunks").strip()
     if not collection:
-        raise RuntimeError("Missing CREDIBLE_VECTORDB_COLLECTION.")
+        raise RuntimeError("Missing CREDBL_VECTORDB_COLLECTION.")
 
     qdrant = _build_qdrant_client()
     vector_store = QdrantVectorStore(client=qdrant, collection_name=collection)
@@ -109,8 +109,8 @@ def _cached_query_engine():
     llm = _build_chat_llm()
 
     index = VectorStoreIndex.from_vector_store(vector_store, embed_model=embed_model)
-    top_k = _env_int("CREDIBLE_RAG_TOP_K", 5)
-    final_similarity_cutoff = float(os.getenv("CREDIBLE_RAG_SIMILARITY_CUTOFF", "0.65"))
+    top_k = _env_int("CREDBL_RAG_TOP_K", 5)
+    final_similarity_cutoff = float(os.getenv("CREDBL_RAG_SIMILARITY_CUTOFF", "0.65"))
 
     retriever = VectorIndexRetriever(
         index=index,

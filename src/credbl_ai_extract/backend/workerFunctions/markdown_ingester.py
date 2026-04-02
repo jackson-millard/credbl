@@ -12,10 +12,10 @@ from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
 from llama_index.vector_stores.qdrant import QdrantVectorStore
 from llama_index.core.node_parser import MarkdownElementNodeParser
 
-from credible_ai_extract.backend.document_types import DocumentType
-from credible_ai_extract.backend.metadata_ingestion import NormalizedDocumentMetadata
+from credbl_ai_extract.backend.document_types import DocumentType
+from credbl_ai_extract.backend.metadata_ingestion import NormalizedDocumentMetadata
 
-from credible_ai_extract.backend.utils import build_chat_llm
+from credbl_ai_extract.backend.utils import build_chat_llm
 
 # Image / layout commentary from the PDF pipeline; not useful for retrieval vs body text.
 _DOCUMENT_ANALYSIS_RE = re.compile(

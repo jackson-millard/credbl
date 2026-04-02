@@ -6,7 +6,7 @@ import io
 import uuid
 from pathlib import Path
 from datetime import datetime
-from typing import Annotated, Optional
+from typing import Annotated
 
 import boto3
 from alembic import command
@@ -14,7 +14,6 @@ from alembic.config import Config
 from botocore.exceptions import ClientError
 from contextlib import asynccontextmanager
 import logging
-import os
 import sys
 import threading
 import traceback
@@ -27,23 +26,23 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from credible_ai_extract.backend.db.models import TenantUpload
-from credible_ai_extract.backend.db.session import close_db, get_db, init_db
-from credible_ai_extract.backend.deps import (
+from credbl_ai_extract.backend.db.models import TenantUpload
+from credbl_ai_extract.backend.db.session import close_db, get_db, init_db
+from credbl_ai_extract.backend.deps import (
     get_optional_org_id,
     get_optional_user_id,
     get_tenant_id,
 )
-from credible_ai_extract.backend.document_types import list_document_types
-from credible_ai_extract.backend.metadata_ingestion import UploadMetadataInput, normalize_document_type
-from credible_ai_extract.backend.utils import env_bool
+from credbl_ai_extract.backend.document_types import list_document_types
+from credbl_ai_extract.backend.metadata_ingestion import UploadMetadataInput, normalize_document_type
+from credbl_ai_extract.backend.utils import env_bool, s3_bucket_from_env, aws_region_from_env, build_s3_key
 
 load_dotenv()
 
 
 def _configure_app_logging() -> None:
-    """Emit INFO+ for ``credible_ai_extract`` on stderr; uvicorn owns root logging."""
-    pkg = logging.getLogger("credible_ai_extract")
+    """Emit INFO+ for ``credbl_ai_extract`` on stderr; uvicorn owns root logging."""
+    pkg = logging.getLogger("credbl_ai_extract")
     if pkg.handlers:
         return
     handler = logging.StreamHandler(sys.stderr)
@@ -94,7 +93,7 @@ class UploadOut(BaseModel):
 async def lifespan(app: FastAPI):
     """DB pool + optional in-process SQS worker."""
     logger.info("Starting lifespan")
-    if env_bool("CREDIBLE_RUN_MIGRATIONS_ON_STARTUP", default=True):
+    if env_bool("CREDBL_RUN_MIGRATIONS_ON_STARTUP", default=True):
         # Alembic uses sync SQLAlchemy/psycopg2; run off the event loop.
         logger.info("Running Alembic migrations (upgrade head)...")
         try:
@@ -114,24 +113,24 @@ async def lifespan(app: FastAPI):
             raise
         logger.info("Alembic migrations completed.")
     await init_db()
-    if env_bool("CREDIBLE_START_WORKER_WITH_SERVER", default=True):
+    if env_bool("CREDBL_START_WORKER_WITH_SERVER", default=True):
         worker_thread = threading.Thread(
             target=_run_worker_entrypoint,
-            name="credible-sqs-worker",
+            name="credbl-sqs-worker",
             daemon=True,
         )
         worker_thread.start()
         logger.info("Started background worker thread from API startup.")
     else:
         logger.info(
-            "In-process worker not started (CREDIBLE_START_WORKER_WITH_SERVER is false). "
-            "Run `credible-worker` separately or set CREDIBLE_START_WORKER_WITH_SERVER=true."
+            "In-process worker not started (CREDBL_START_WORKER_WITH_SERVER is false). "
+            "Run `credbl-worker` separately or set CREDBL_START_WORKER_WITH_SERVER=true."
         )
     yield
     await close_db()
 
 
-app = FastAPI(title="Credible AI Extract", lifespan=lifespan)
+app = FastAPI(title="Credbl AI Extract", lifespan=lifespan)
 
 
 @app.get("/health")
@@ -202,7 +201,7 @@ async def api_ask(
 ) -> AskResponse:
     logger.debug("api_ask tenant=%s org=%s user=%s", tenant_id, org_id, user_id)
     try:
-        from credible_ai_extract.backend.rag import answer_from_qdrant
+        from credbl_ai_extract.backend.rag import answer_from_qdrant
     except ImportError as exc:
         raise HTTPException(
             status_code=503,
@@ -318,9 +317,9 @@ async def _upload_pdf(
                 },
             )
 
-        s3_key = _build_s3_key(tenant_id, upload_meta.document_type.value, digest)
-        bucket = _s3_bucket_from_env()
-        region = _aws_region_from_env()
+        s3_key = build_s3_key(tenant_id, upload_meta.document_type.value, digest)
+        bucket = s3_bucket_from_env()
+        region = aws_region_from_env()
         s3_client = boto3.client("s3", region_name=region)
 
         s3_client.upload_fileobj(
@@ -398,35 +397,10 @@ async def _upload_pdf(
     )
 
 
-def _s3_bucket_from_env() -> str:
-    bucket = os.getenv("CREDIBLE_S3_BUCKET", "").strip()
-    if not bucket:
-        raise RuntimeError("Missing CREDIBLE_S3_BUCKET (set it in .env or environment variables).")
-    return bucket
-
-
-def _s3_prefix_from_env() -> str:
-    prefix = os.getenv("CREDIBLE_S3_PREFIX", "").strip().strip("/")
-    return prefix
-
-
-def _aws_region_from_env() -> Optional[str]:
-    region = (os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "").strip()
-    return region or None
-
-
-def _build_s3_key(tenant_id: str, document_type: str, content_sha256_hex: str) -> str:
-    """Tenant-scoped key; worker infers document type from path segment before filename."""
-    prefix = _s3_prefix_from_env()
-    filename = f"{content_sha256_hex}.pdf"
-    parts = [p for p in [prefix, tenant_id, document_type, filename] if p]
-    return "/".join(parts)
-
-
 def _run_worker_entrypoint() -> None:
     """Lazy import so the API process can start without loading Llama/Qdrant deps when the worker is off."""
     logger.info("Starting worker entrypoint")
-    from credible_ai_extract.backend.worker import run_worker
+    from credbl_ai_extract.backend.worker import run_worker
 
     run_worker()
 

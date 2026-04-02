@@ -14,7 +14,7 @@ output "pdf_queue_arn" {
   value = aws_sqs_queue.pdf_queue.arn
 }
 
-# PostgreSQL — use these to build CREDIBLE_DATABASE_URL / DATABASE_URL
+# PostgreSQL — use these to build CREDBL_DATABASE_URL / DATABASE_URL
 output "db_endpoint" {
   description = "RDS hostname (no port)"
   value       = aws_db_instance.postgres.address

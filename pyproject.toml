@@ -3,13 +3,13 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "credible-ai-extract"
+name = "credbl-ai-extract"
 version = "0.1.0"
 description = "Extract structured data from documents using Pydantic + LLMs."
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
-authors = [{ name = "Credible" }]
+authors = [{ name = "CREDBL" }]
 dependencies = [
   "pydantic>=2.6",
   "openai>=1.40",
@@ -36,8 +36,8 @@ worker = [
 ]
 
 [project.scripts]
-credible-extract = "credible_ai_extract.cli:main"
-credible-worker = "credible_ai_extract.backend.worker:run_worker"
+credbl-extract = "credbl_ai_extract.cli:main"
+credbl-worker = "credbl_ai_extract.backend.worker:run_worker"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -46,7 +46,7 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["src/credible_ai_extract/test"]
+testpaths = ["src/credbl_ai_extract/test"]
 markers = [
     "integration: calls external APIs (LlamaParse, etc.)",
 ]

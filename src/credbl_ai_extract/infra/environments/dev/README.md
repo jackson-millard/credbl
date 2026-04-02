@@ -3,7 +3,7 @@
 ## Apply
 
 ```bash
-cd src/credible_ai_extract/infra/environments/dev
+cd src/credbl_ai_extract/infra/environments/dev
 terraform init
 terraform plan
 terraform apply
@@ -30,7 +30,7 @@ aws secretsmanager get-secret-value \
   --query SecretString --output text
 ```
 
-Set `CREDIBLE_DATABASE_URL` for the app (async):
+Set `CREDBL_DATABASE_URL` for the app (async):
 
 `postgresql+asyncpg://USER:PASSWORD@HOST:5432/DBNAME`
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from credible_ai_extract.backend.metadata_ingestion import (
+from credbl_ai_extract.backend.metadata_ingestion import (
     DocumentTypeKey,
     UploadMetadataInput,
     generate_property_id,
@@ -30,7 +30,7 @@ def test_build_metadata_from_upload_uses_only_user_fields() -> None:
         property_address="1551 Busse Rd",
         document_type=DocumentTypeKey.offering_memorandum,
         property_name="Busse Commerce Center",
-        owner="Credible Owner LLC",
+        owner="CREDBL Owner LLC",
         city="Elk Grove Village",
         market="Chicago",
         submarket="O'Hare",
@@ -39,7 +39,7 @@ def test_build_metadata_from_upload_uses_only_user_fields() -> None:
     assert "1551 busse rd" in final_meta.property_address
     assert final_meta.document_type == DocumentTypeKey.offering_memorandum
     assert final_meta.property_name == "Busse Commerce Center"
-    assert final_meta.owner == "Credible Owner LLC"
+    assert final_meta.owner == "CREDBL Owner LLC"
     assert final_meta.city == "Elk Grove Village"
     assert final_meta.market == "Chicago"
     assert final_meta.submarket == "O'Hare"

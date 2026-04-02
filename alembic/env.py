@@ -14,7 +14,7 @@ _SRC = Path(__file__).resolve().parents[1] / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from credible_ai_extract.backend.db.models import Base
+from credbl_ai_extract.backend.db.models import Base
 
 config = context.config
 
@@ -39,11 +39,11 @@ def get_sync_url() -> str:
             f"@{host}:{port}/{db}?sslmode={sslmode}"
         )
 
-    raw = (os.getenv("CREDIBLE_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
+    raw = (os.getenv("CREDBL_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
     if not raw:
         raise RuntimeError(
             "Set PGHOST/PGUSER/PGPASSWORD/PGDATABASE (recommended), or "
-            "CREDIBLE_DATABASE_URL / DATABASE_URL for Alembic."
+            "CREDBL_DATABASE_URL / DATABASE_URL for Alembic."
         )
 
     # Convert URL driver/scheme to sync psycopg2.

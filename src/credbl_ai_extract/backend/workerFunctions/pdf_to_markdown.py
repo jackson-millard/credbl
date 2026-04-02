@@ -6,13 +6,13 @@ from typing import List
 from llama_cloud import LlamaCloud
 from llama_index.core import Document
 
-from credible_ai_extract.backend.document_types import DocumentType
+from credbl_ai_extract.backend.document_types import DocumentType
 from llama_cloud.types.parsing_create_params import (
     AgenticOptions,
     OutputOptions,
     ProcessingOptions,
 )
-from credible_ai_extract.backend.utils import ParseTier, llama_cloud_project_id, llama_cloud_organization_id, default_tier, require_llama_cloud_api_key
+from credbl_ai_extract.backend.utils import ParseTier, llama_cloud_project_id, llama_cloud_organization_id, default_tier, require_llama_cloud_api_key
 
 _CONTENT_GUIDELINE = (
     "Extract only meaningful document content. "
@@ -61,7 +61,7 @@ def pdf_bytes_to_markdown_documents(
     ``upload_file``, ``tier``, ``version``, and nested ``output_options`` / ``processing_options``.
 
     ``result_type`` is recorded on document metadata only (markdown is always requested).
-    ``tier`` defaults to env ``CREDIBLE_LLAMA_PARSE_TIER`` or ``agentic_plus``.
+    ``tier`` defaults to env ``CREDBLLLAMA_PARSE_TIER`` or ``agentic_plus``.
     """
     api_key = require_llama_cloud_api_key()
     project_id = llama_cloud_project_id()
@@ -74,7 +74,7 @@ def pdf_bytes_to_markdown_documents(
 
     timeout = parse_timeout
     if timeout is None:
-        timeout = float(os.getenv("CREDIBLE_LLAMA_PARSE_TIMEOUT", "7200"))
+        timeout = float(os.getenv("CREDBL_LLAMA_PARSE_TIMEOUT", "7200"))
 
     client = LlamaCloud(api_key=api_key)
 

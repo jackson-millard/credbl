@@ -16,13 +16,13 @@ from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
 from llama_index.vector_stores.qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 
-from credible_ai_extract.backend.document_types import DocumentType, get_document_type
-from credible_ai_extract.backend.metadata_ingestion import (
+from credbl_ai_extract.backend.document_types import DocumentType, get_document_type
+from credbl_ai_extract.backend.metadata_ingestion import (
     normalized_document_metadata_from_upload,
     parse_upload_metadata_from_s3_metadata,
 )
-from credible_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
-from credible_ai_extract.backend.workerFunctions.markdown_ingester import ingest_markdown_documents_to_qdrant
+from credbl_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
+from credbl_ai_extract.backend.workerFunctions.markdown_ingester import ingest_markdown_documents_to_qdrant
 
 load_dotenv()
 
@@ -45,7 +45,7 @@ class WorkerConfig:
     visibility_timeout_seconds: int
 
 def _worker_log_level() -> int:
-    name = os.getenv("CREDIBLE_WORKER_LOG_LEVEL", "INFO").upper()
+    name = os.getenv("CREDBL_WORKER_LOG_LEVEL", "INFO").upper()
     return getattr(logging, name, logging.INFO)
 
 
@@ -116,14 +116,14 @@ def _load_config() -> WorkerConfig:
     return WorkerConfig(
         aws_region=(os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "").strip() or None,
         aws_profile=os.getenv("AWS_PROFILE", "").strip() or None,
-        queue_name=os.getenv("CREDIBLE_PDF_QUEUE_NAME", "").strip(),
+        queue_name=os.getenv("CREDBL_PDF_QUEUE_NAME", "").strip(),
         embedding_model=os.getenv("GEMINI_EMBEDDING_MODEL", "models/gemini-2.5-flash").strip(),
-        vector_db_url=os.getenv("CREDIBLE_VECTORDB_URL", "http://localhost:6333").strip(),
-        vector_db_collection=os.getenv("CREDIBLE_VECTORDB_COLLECTION", "credible_doc_chunks").strip(),
-        llama_parse_result_type=os.getenv("CREDIBLE_LLAMA_PARSE_RESULT_TYPE", "markdown").strip(),
-        max_number_of_messages=int(os.getenv("CREDIBLE_WORKER_BATCH_SIZE", "5")),
-        wait_time_seconds=int(os.getenv("CREDIBLE_WORKER_WAIT_SECONDS", "20")),
-        visibility_timeout_seconds=int(os.getenv("CREDIBLE_WORKER_VISIBILITY_TIMEOUT_SECONDS", "60")),
+        vector_db_url=os.getenv("CREDBL_VECTORDB_URL", "http://localhost:6333").strip(),
+        vector_db_collection=os.getenv("CREDBL_VECTORDB_COLLECTION", "credbl_doc_chunks").strip(),
+        llama_parse_result_type=os.getenv("CREDBL_LLAMA_PARSE_RESULT_TYPE", "markdown").strip(),
+        max_number_of_messages=int(os.getenv("CREDBL_WORKER_BATCH_SIZE", "5")),
+        wait_time_seconds=int(os.getenv("CREDBL_WORKER_WAIT_SECONDS", "20")),
+        visibility_timeout_seconds=int(os.getenv("CREDBL_WORKER_VISIBILITY_TIMEOUT_SECONDS", "60")),
     )
 
 
@@ -140,7 +140,7 @@ def _build_boto3_session(config: WorkerConfig) -> boto3.Session:
 def _resolve_queue_url(sqs_client: Any, queue_name: str) -> str:
     """Resolve queue URL from queue name for receive/delete operations."""
     if not queue_name:
-        raise RuntimeError("Missing CREDIBLE_PDF_QUEUE_NAME.")
+        raise RuntimeError("Missing CREDBL_PDF_QUEUE_NAME.")
     response = sqs_client.get_queue_url(QueueName=queue_name)
     return response["QueueUrl"]
 
@@ -149,7 +149,7 @@ def _build_qdrant_client(config: WorkerConfig) -> QdrantClient:
     """Create a Qdrant client from URL (and optional API key for Qdrant Cloud)."""
     url = config.vector_db_url.strip()
     if not url:
-        raise RuntimeError("Missing CREDIBLE_VECTORDB_URL.")
+        raise RuntimeError("Missing CREDBL_VECTORDB_URL.")
     api_key = os.getenv("QDRANT_API_KEY", "").strip() or None
     kwargs: Dict[str, Any] = {"url": url}
     if api_key:
