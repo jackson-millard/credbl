@@ -1,5 +1,6 @@
+import { useAuth } from "@clerk/react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { apiUrl, tenantHeaders } from "../lib/api";
+import { apiHeaders, apiUrl } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 import { FALLBACK_DOCUMENT_TYPES } from "../data/documentTypes";
 import { sha256Hex } from "../lib/sha256";
@@ -25,6 +26,7 @@ function formatWhen(iso: string): string {
 }
 
 export default function UploadPage() {
+  const { getToken, userId, orgId } = useAuth();
   const [types, setTypes] = useState<DocumentTypeItem[]>(FALLBACK_DOCUMENT_TYPES);
   const [documentType, setDocumentType] = useState(
     FALLBACK_DOCUMENT_TYPES[0]?.key ?? "",
@@ -48,10 +50,11 @@ export default function UploadPage() {
   const loadUploads = useCallback(async () => {
     setHistoryError(null);
     try {
-      const res = await fetch(apiUrl("/api/uploads"), { headers: tenantHeaders() });
+      const headers = await apiHeaders(getToken, orgId, userId);
+      const res = await fetch(apiUrl("/api/uploads"), { headers });
       if (res.status === 400) {
         setHistoryError(
-          "Set VITE_TENANT_ID in frontend/.env or send X-Tenant-ID (see README).",
+          "Missing tenant scope: select an organization in the sidebar, or set VITE_TENANT_ID for local dev.",
         );
         return;
       }
@@ -66,13 +69,14 @@ export default function UploadPage() {
     } catch (e) {
       setHistoryError(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [getToken, orgId, userId]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(apiUrl("/api/document-types"));
+        const headers = await apiHeaders(getToken, orgId, userId);
+        const res = await fetch(apiUrl("/api/document-types"), { headers });
         if (!res.ok) return;
         const data = (await res.json()) as DocumentTypeItem[];
         if (!cancelled && Array.isArray(data) && data.length > 0) {
@@ -88,7 +92,7 @@ export default function UploadPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [getToken, orgId, userId]);
 
   useEffect(() => {
     void loadUploads();
@@ -129,9 +133,10 @@ export default function UploadPage() {
     body.append("content_sha256", digest);
 
     try {
+      const headers = await apiHeaders(getToken, orgId, userId);
       const res = await fetch(apiUrl("/api/upload"), {
         method: "POST",
-        headers: tenantHeaders(),
+        headers,
         body,
       });
       const data: unknown = await res.json().catch(() => ({}));
@@ -165,9 +170,10 @@ export default function UploadPage() {
 
   async function removeUpload(id: string) {
     try {
+      const headers = await apiHeaders(getToken, orgId, userId);
       const res = await fetch(apiUrl(`/api/uploads/${id}`), {
         method: "DELETE",
-        headers: tenantHeaders(),
+        headers,
       });
       if (res.status === 404) {
         await loadUploads();

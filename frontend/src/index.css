@@ -60,12 +60,59 @@ h2 {
   border-right: 1px solid #000;
 }
 
+.app-sidebar-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.app-sidebar-org {
+  margin-top: -0.5rem;
+}
+
+.app-sidebar-org .cl-rootBox,
+.app-sidebar-org .cl-organizationSwitcherTrigger {
+  width: 100%;
+  max-width: 100%;
+}
+
 .app-sidebar-brand {
   font-family: Newsreader, Georgia, serif;
   font-size: 1.35rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.auth-loading {
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-muted);
+}
+
+.auth-missing-key {
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  color: var(--ink-muted);
+}
+
+.auth-missing-key code {
+  font-size: 0.9em;
+}
+
+.sign-in-page {
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: var(--bg-muted);
 }
 
 .app-nav {

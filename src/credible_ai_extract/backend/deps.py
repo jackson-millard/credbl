@@ -8,7 +8,7 @@ from fastapi import Header, HTTPException
 def get_tenant_id(
     x_tenant_id: str | None = Header(None, alias="X-Tenant-ID"),
 ) -> str:
-    """Tenant scope for multi-tenant APIs. Prefer auth-derived tenant in production."""
+    """Tenant scope for multi-tenant APIs (typically Clerk org id). Prefer JWT-verified values in production."""
     if x_tenant_id and x_tenant_id.strip():
         return x_tenant_id.strip()
     default = os.getenv("CREDIBLE_DEFAULT_TENANT_ID", "").strip()
@@ -21,3 +21,21 @@ def get_tenant_id(
             "CREDIBLE_DEFAULT_TENANT_ID for single-tenant local dev."
         ),
     )
+
+
+def get_optional_org_id(
+    x_org_id: str | None = Header(None, alias="X-Org-ID"),
+) -> str | None:
+    """Clerk organization id from the client; verify against the session JWT in production."""
+    if x_org_id and x_org_id.strip():
+        return x_org_id.strip()
+    return None
+
+
+def get_optional_user_id(
+    x_user_id: str | None = Header(None, alias="X-User-ID"),
+) -> str | None:
+    """Clerk user id from the client; verify against the session JWT in production."""
+    if x_user_id and x_user_id.strip():
+        return x_user_id.strip()
+    return None
