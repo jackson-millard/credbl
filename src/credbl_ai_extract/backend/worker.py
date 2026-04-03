@@ -123,7 +123,8 @@ def _load_config() -> WorkerConfig:
         llama_parse_result_type=os.getenv("CREDBL_LLAMA_PARSE_RESULT_TYPE", "markdown").strip(),
         max_number_of_messages=int(os.getenv("CREDBL_WORKER_BATCH_SIZE", "5")),
         wait_time_seconds=int(os.getenv("CREDBL_WORKER_WAIT_SECONDS", "20")),
-        visibility_timeout_seconds=int(os.getenv("CREDBL_WORKER_VISIBILITY_TIMEOUT_SECONDS", "60")),
+        # Default 600s aligns with typical SQS queue visibility (see infra main.tf pdf_queue).
+        visibility_timeout_seconds=int(os.getenv("CREDBL_WORKER_VISIBILITY_TIMEOUT_SECONDS", "600")),
     )
 
 

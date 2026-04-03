@@ -5,7 +5,7 @@ import hashlib
 import io
 import uuid
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Annotated
 
 import boto3
@@ -23,10 +23,11 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from credbl_ai_extract.backend.db.models import TenantUpload
+from credbl_ai_extract.backend.db.models import ChatSession, TenantUpload
 from credbl_ai_extract.backend.db.session import close_db, get_db, init_db
 from credbl_ai_extract.backend.deps import (
     get_org_id,
@@ -197,21 +198,39 @@ async def api_ask(
     body: AskRequest,
     org_id: Annotated[str, Depends(get_org_id)],
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
+    session: Annotated[AsyncSession, Depends(get_db)],
 ) -> AskResponse:
     logger.debug("api_ask org=%s user=%s", org_id, user_id)
     try:
+        from langchain_core.messages import AIMessage, HumanMessage, messages_from_dict, messages_to_dict
+
         from credbl_ai_extract.backend.rag import answer_from_qdrant
     except ImportError as exc:
         raise HTTPException(
             status_code=503,
             detail="RAG dependencies are not installed. Install with: pip install -e '.[worker]'",
         ) from exc
+
+    result = await session.execute(
+        select(ChatSession).where(
+            ChatSession.org_id == org_id,
+            ChatSession.conversation_id == body.conversation_id,
+        )
+    )
+    chat_row = result.scalar_one_or_none()
+    raw_messages = list(chat_row.messages) if chat_row and chat_row.messages is not None else []
+    try:
+        history = messages_from_dict(raw_messages)
+    except Exception as exc:
+        logger.warning("Resetting invalid chat session messages org=%s id=%s", org_id, body.conversation_id)
+        history = []
+
     try:
         raw = await asyncio.to_thread(
             answer_from_qdrant,
             body.prompt,
-            body.conversation_id,
             org_id,
+            history,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -222,10 +241,47 @@ async def api_ask(
 
     answer = raw.get("answer", "")
     sources = [SourceChunk(**s) for s in raw["sources"]]
+    updated = list(history) + [
+        HumanMessage(content=body.prompt.strip()),
+        AIMessage(content=answer),
+    ]
+    stored = messages_to_dict(updated)
+    now = datetime.now(timezone.utc)
+    await session.execute(
+        pg_insert(ChatSession)
+        .values(
+            id=uuid.uuid4(),
+            org_id=org_id,
+            conversation_id=body.conversation_id,
+            messages=stored,
+            updated_at=now,
+        )
+        .on_conflict_do_update(
+            constraint="uq_chat_sessions_org_conversation",
+            set_={"messages": stored, "updated_at": now},
+        )
+    )
+
     return AskResponse(
         answer=answer,
         sources=sources,
         conversation_id=body.conversation_id,
+    )
+
+
+@app.delete("/api/chat-sessions/{conversation_id}", status_code=204)
+async def delete_chat_session(
+    conversation_id: str,
+    org_id: Annotated[str, Depends(get_org_id)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    if not conversation_id.strip() or len(conversation_id) > 200:
+        raise HTTPException(status_code=400, detail="Invalid conversation_id.")
+    await session.execute(
+        delete(ChatSession).where(
+            ChatSession.org_id == org_id,
+            ChatSession.conversation_id == conversation_id.strip(),
+        )
     )
 
 
