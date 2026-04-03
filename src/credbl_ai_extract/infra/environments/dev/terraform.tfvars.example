@@ -20,3 +20,8 @@ pdf_bucket_name   = "credbl-pdf-bucket"
 # ecs_alb_ingress_cidrs        = ["0.0.0.0/0"]
 # ecs_start_worker_with_server      = false
 # ecs_run_migrations_on_startup     = false  # run Alembic in CI or a one-off task when false
+#
+# Clerk JWT (credbl-base-token) — set ecs_clerk_secret_arn to a Secrets Manager secret containing CLERK_SECRET_KEY
+# ecs_clerk_jwt_audience         = "https://getcredbl.com"
+# ecs_clerk_authorized_parties   = "https://getcredbl.com,http://localhost:5173"
+# ecs_clerk_secret_arn           = "arn:aws:secretsmanager:..."

@@ -114,7 +114,7 @@ function SourcesBlock({
 }
 
 export default function AskPage() {
-  const { getToken, userId, orgId } = useAuth();
+  const { getToken, orgId } = useAuth();
   const [prompt, setPrompt] = useState("");
   const [status, setStatus] = useState("");
   const [statusError, setStatusError] = useState(false);
@@ -164,7 +164,7 @@ export default function AskPage() {
     setPrompt("");
 
     try {
-      const auth = await apiHeaders(getToken, orgId, userId);
+      const auth = await apiHeaders(getToken, orgId);
       const res = await fetch(apiUrl("/api/ask"), {
         method: "POST",
         headers: {
@@ -216,12 +216,12 @@ export default function AskPage() {
     } finally {
       setLoading(false);
     }
-  }, [conversationId, prompt, getToken, orgId, userId]);
+  }, [conversationId, prompt, getToken, orgId]);
 
   const clearChat = useCallback(async () => {
     const idToClear = conversationId;
     try {
-      const auth = await apiHeaders(getToken, orgId, userId);
+      const auth = await apiHeaders(getToken, orgId);
       await fetch(apiUrl(`/api/chat-sessions/${encodeURIComponent(idToClear)}`), {
         method: "DELETE",
         headers: { ...auth },
@@ -240,7 +240,7 @@ export default function AskPage() {
     setSourcesOpenById({});
     setStatus("");
     setStatusError(false);
-  }, [conversationId, getToken, orgId, userId]);
+  }, [conversationId, getToken, orgId]);
 
   return (
     <div className="page ask-page">

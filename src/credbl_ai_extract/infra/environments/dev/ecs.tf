@@ -5,6 +5,17 @@ locals {
   api_container_name = "api"
   api_container_port = 8080
   db_secret_arn        = aws_db_instance.postgres.master_user_secret[0].secret_arn
+  db_secrets = [
+    { name = "PGHOST", valueFrom = "${local.db_secret_arn}:host::" },
+    { name = "PGPORT", valueFrom = "${local.db_secret_arn}:port::" },
+    { name = "PGUSER", valueFrom = "${local.db_secret_arn}:username::" },
+    { name = "PGPASSWORD", valueFrom = "${local.db_secret_arn}:password::" },
+    { name = "PGDATABASE", valueFrom = "${local.db_secret_arn}:dbname::" },
+  ]
+  clerk_secrets = var.ecs_clerk_secret_arn == "" ? [] : [
+    { name = "CLERK_SECRET_KEY", valueFrom = var.ecs_clerk_secret_arn },
+  ]
+  api_secrets = concat(local.db_secrets, local.clerk_secrets)
 }
 
 resource "aws_ecr_repository" "api" {
@@ -230,15 +241,11 @@ resource "aws_ecs_task_definition" "api" {
         { name = "CREDBL_PDF_QUEUE_NAME", value = aws_sqs_queue.pdf_queue.name },
         { name = "CREDBL_START_WORKER_WITH_SERVER", value = tostring(var.ecs_start_worker_with_server) },
         { name = "CREDBL_RUN_MIGRATIONS_ON_STARTUP", value = tostring(var.ecs_run_migrations_on_startup) },
+        { name = "CLERK_JWT_AUDIENCE", value = var.ecs_clerk_jwt_audience },
+        { name = "CLERK_AUTHORIZED_PARTIES", value = var.ecs_clerk_authorized_parties },
       ]
 
-      secrets = [
-        { name = "PGHOST", valueFrom = "${local.db_secret_arn}:host::" },
-        { name = "PGPORT", valueFrom = "${local.db_secret_arn}:port::" },
-        { name = "PGUSER", valueFrom = "${local.db_secret_arn}:username::" },
-        { name = "PGPASSWORD", valueFrom = "${local.db_secret_arn}:password::" },
-        { name = "PGDATABASE", valueFrom = "${local.db_secret_arn}:dbname::" },
-      ]
+      secrets = local.api_secrets
 
       logConfiguration = {
         logDriver = "awslogs"
