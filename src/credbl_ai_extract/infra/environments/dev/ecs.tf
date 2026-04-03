@@ -229,6 +229,7 @@ resource "aws_ecs_task_definition" "api" {
         { name = "CREDBL_S3_PREFIX", value = "uploads" },
         { name = "CREDBL_PDF_QUEUE_NAME", value = aws_sqs_queue.pdf_queue.name },
         { name = "CREDBL_START_WORKER_WITH_SERVER", value = tostring(var.ecs_start_worker_with_server) },
+        { name = "CREDBL_RUN_MIGRATIONS_ON_STARTUP", value = tostring(var.ecs_run_migrations_on_startup) },
       ]
 
       secrets = [

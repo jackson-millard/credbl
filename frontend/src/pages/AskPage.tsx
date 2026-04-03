@@ -218,7 +218,17 @@ export default function AskPage() {
     }
   }, [conversationId, prompt, getToken, orgId, userId]);
 
-  const clearChat = useCallback(() => {
+  const clearChat = useCallback(async () => {
+    const idToClear = conversationId;
+    try {
+      const auth = await apiHeaders(getToken, orgId, userId);
+      await fetch(apiUrl(`/api/chat-sessions/${encodeURIComponent(idToClear)}`), {
+        method: "DELETE",
+        headers: { ...auth },
+      });
+    } catch {
+      /* still reset UI if offline or request fails */
+    }
     setMessages([]);
     localStorage.removeItem(MESSAGES_KEY);
     const newId =
@@ -230,7 +240,7 @@ export default function AskPage() {
     setSourcesOpenById({});
     setStatus("");
     setStatusError(false);
-  }, []);
+  }, [conversationId, getToken, orgId, userId]);
 
   return (
     <div className="page ask-page">

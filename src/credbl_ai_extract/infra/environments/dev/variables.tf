@@ -124,3 +124,9 @@ variable "ecs_start_worker_with_server" {
   type        = bool
   default     = false
 }
+
+variable "ecs_run_migrations_on_startup" {
+  description = "If false, API tasks skip Alembic on boot (run migrations once in CI or a one-off task instead)"
+  type        = bool
+  default     = false
+}

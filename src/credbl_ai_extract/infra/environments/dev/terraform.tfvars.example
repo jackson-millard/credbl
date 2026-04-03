@@ -18,4 +18,5 @@ pdf_bucket_name   = "credbl-pdf-bucket"
 # ecs_memory                   = 1024
 # ecs_container_image_tag      = "latest"
 # ecs_alb_ingress_cidrs        = ["0.0.0.0/0"]
-# ecs_start_worker_with_server = false
+# ecs_start_worker_with_server      = false
+# ecs_run_migrations_on_startup     = false  # run Alembic in CI or a one-off task when false

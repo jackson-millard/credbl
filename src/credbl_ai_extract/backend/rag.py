@@ -7,10 +7,7 @@ import os
 from functools import lru_cache
 from typing import Any, Dict, List
 
-from langchain_core.chat_history import BaseChatMessageHistory, InMemoryChatMessageHistory
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
-from langchain_core.runnables import RunnableLambda
-from langchain_core.runnables.history import RunnableWithMessageHistory
 from llama_index.core import PromptTemplate, VectorStoreIndex
 from llama_index.core.indices.vector_store import VectorIndexRetriever
 from llama_index.core.postprocessor import SimilarityPostprocessor
@@ -46,23 +43,22 @@ STRICT_CONTEXT_QA_PROMPT = PromptTemplate(
 )
 
 MAX_HISTORY_TURNS = 8
-_CHAT_HISTORIES: dict[str, BaseChatMessageHistory] = {}
 
 rag_org_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("rag_org_id", default=None)
 
 
-def answer_from_qdrant(prompt: str, conversation_id: str, org_id: str) -> Dict[str, Any]:
+def answer_from_qdrant(
+    prompt: str,
+    org_id: str,
+    history: List[BaseMessage],
+) -> Dict[str, Any]:
     """
     Retrieve context from Qdrant via LlamaIndex, then answer with Gemini using only that context.
-    ``org_id`` must match the ``org_id`` payload on Qdrant points.
+    ``history`` is prior turns only (not including ``prompt``); ``org_id`` must match Qdrant metadata.
     """
     token = rag_org_id.set(org_id)
     try:
-        runnable = _cached_history_runnable()
-        return runnable.invoke(
-            {"prompt": prompt.strip()},
-            config={"configurable": {"session_id": f"{org_id}:{conversation_id}"}},
-        )
+        return _run_query_with_history({"prompt": prompt.strip(), "history": history})
     finally:
         rag_org_id.reset(token)
 
@@ -71,8 +67,6 @@ def clear_rag_cache() -> None:
     """Drop cached clients (e.g. after env change in tests)."""
     _cached_vector_index.cache_clear()
     _cached_query_engine.cache_clear()
-    _cached_history_runnable.cache_clear()
-    _CHAT_HISTORIES.clear()
 
 
 def _env_int(name: str, default: int) -> int:
@@ -211,21 +205,3 @@ def _run_query_with_history(payload: Dict[str, Any]) -> Dict[str, Any]:
         "answer": response.response or "",
         "sources": sources,
     }
-
-
-def _get_session_history(session_id: str) -> BaseChatMessageHistory:
-    if session_id not in _CHAT_HISTORIES:
-        _CHAT_HISTORIES[session_id] = InMemoryChatMessageHistory()
-    return _CHAT_HISTORIES[session_id]
-
-
-@lru_cache(maxsize=1)
-def _cached_history_runnable() -> RunnableWithMessageHistory:
-    base = RunnableLambda(_run_query_with_history)
-    return RunnableWithMessageHistory(
-        base,
-        get_session_history=_get_session_history,
-        input_messages_key="prompt",
-        history_messages_key="history",
-        output_messages_key="answer",
-    )
