@@ -27,7 +27,7 @@ function formatWhen(iso: string): string {
 }
 
 export default function UploadPage() {
-  const { getToken, userId, orgId } = useAuth();
+  const { getToken, orgId } = useAuth();
   const [types, setTypes] = useState<DocumentTypeItem[]>(FALLBACK_DOCUMENT_TYPES);
   const [documentType, setDocumentType] = useState(
     FALLBACK_DOCUMENT_TYPES[0]?.key ?? "",
@@ -51,12 +51,16 @@ export default function UploadPage() {
   const loadUploads = useCallback(async () => {
     setHistoryError(null);
     try {
-      const headers = await apiHeaders(getToken, orgId, userId);
+      const headers = await apiHeaders(getToken, orgId);
       const res = await fetch(apiUrl("/api/uploads"), { headers });
-      if (res.status === 400) {
+      if (res.status === 403) {
         setHistoryError(
-          "Missing tenant scope: select an organization in the sidebar, or set VITE_TENANT_ID for local dev.",
+          "Select an organization in the sidebar (JWT must include org scope).",
         );
+        return;
+      }
+      if (res.status === 401) {
+        setHistoryError("Sign in again; your session token may have expired.");
         return;
       }
       if (!res.ok) {
@@ -70,13 +74,13 @@ export default function UploadPage() {
     } catch (e) {
       setHistoryError(e instanceof Error ? e.message : String(e));
     }
-  }, [getToken, orgId, userId]);
+  }, [getToken, orgId]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const headers = await apiHeaders(getToken, orgId, userId);
+        const headers = await apiHeaders(getToken, orgId);
         const res = await fetch(apiUrl("/api/document-types"), { headers });
         if (!res.ok) return;
         const data = (await res.json()) as DocumentTypeItem[];
@@ -93,7 +97,7 @@ export default function UploadPage() {
     return () => {
       cancelled = true;
     };
-  }, [getToken, orgId, userId]);
+  }, [getToken, orgId]);
 
   useEffect(() => {
     void loadUploads();
@@ -134,7 +138,7 @@ export default function UploadPage() {
     body.append("content_sha256", digest);
 
     try {
-      const headers = await apiHeaders(getToken, orgId, userId);
+      const headers = await apiHeaders(getToken, orgId);
       const res = await fetch(apiUrl("/api/upload"), {
         method: "POST",
         headers,
@@ -171,7 +175,7 @@ export default function UploadPage() {
 
   async function removeUpload(id: string) {
     try {
-      const headers = await apiHeaders(getToken, orgId, userId);
+      const headers = await apiHeaders(getToken, orgId);
       const res = await fetch(apiUrl(`/api/uploads/${id}`), {
         method: "DELETE",
         headers,

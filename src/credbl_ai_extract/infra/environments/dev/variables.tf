@@ -130,3 +130,23 @@ variable "ecs_run_migrations_on_startup" {
   type        = bool
   default     = false
 }
+
+# --- Clerk JWT (credbl-base-token) ---
+
+variable "ecs_clerk_jwt_audience" {
+  description = "Must match the aud claim in the Clerk JWT template"
+  type        = string
+  default     = "https://getcredbl.com"
+}
+
+variable "ecs_clerk_authorized_parties" {
+  description = "Comma-separated allowed azp origins (e.g. https://getcredbl.com,http://localhost:5173). Empty skips azp check (not recommended for production)."
+  type        = string
+  default     = ""
+}
+
+variable "ecs_clerk_secret_arn" {
+  description = "Secrets Manager ARN holding CLERK_SECRET_KEY (sk_...). Leave empty until the secret exists; API will need CLERK_SECRET_KEY set for JWT verification."
+  type        = string
+  default     = ""
+}

@@ -31,7 +31,6 @@ from credbl_ai_extract.backend.db.models import ChatSession, TenantUpload
 from credbl_ai_extract.backend.db.session import close_db, get_db, init_db
 from credbl_ai_extract.backend.deps import (
     get_org_id,
-    get_optional_tenant_id,
     get_optional_user_id,
 )
 from credbl_ai_extract.backend.document_types import list_document_types
@@ -288,7 +287,6 @@ async def delete_chat_session(
 @app.post("/api/upload")
 async def api_upload(
     org_id: Annotated[str, Depends(get_org_id)],
-    tenant_id: Annotated[str | None, Depends(get_optional_tenant_id)],
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
     session: Annotated[AsyncSession, Depends(get_db)],
     file: UploadFile = File(...),
@@ -304,7 +302,7 @@ async def api_upload(
     dry_run: str = Form("false"),
     content_sha256: str | None = Form(None),
 ) -> JSONResponse:
-    logger.debug("api_upload org=%s tenant=%s user=%s", org_id, tenant_id, user_id)
+    logger.debug("api_upload org=%s user=%s", org_id, user_id)
     return await _upload_pdf(
         file=file,
         document_type=document_type,
@@ -319,7 +317,7 @@ async def api_upload(
         _dry_run=dry_run,
         content_sha256=content_sha256,
         org_id=org_id,
-        tenant_id=tenant_id,
+        tenant_id=None,
         user_id=user_id,
         session=session,
     )
