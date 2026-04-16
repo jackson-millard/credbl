@@ -4,18 +4,15 @@
 locals {
   api_container_name = "api"
   api_container_port = 8080
-  db_secret_arn        = aws_db_instance.postgres.master_user_secret[0].secret_arn
+  # Only username/password come from the RDS master secret JSON. Host/port/db name are set from
+  # Terraform (same source of truth as RDS) because some Secrets Manager payloads omit `host` (or
+  # other keys), which breaks ECS `valueFrom` JSON key extraction with ResourceInitializationError.
+  db_secret_arn = aws_db_instance.postgres.master_user_secret[0].secret_arn
   db_secrets = [
-    { name = "PGHOST", valueFrom = "${local.db_secret_arn}:host::" },
-    { name = "PGPORT", valueFrom = "${local.db_secret_arn}:port::" },
     { name = "PGUSER", valueFrom = "${local.db_secret_arn}:username::" },
     { name = "PGPASSWORD", valueFrom = "${local.db_secret_arn}:password::" },
-    { name = "PGDATABASE", valueFrom = "${local.db_secret_arn}:dbname::" },
   ]
-  clerk_secrets = var.ecs_clerk_secret_arn == "" ? [] : [
-    { name = "CLERK_SECRET_KEY", valueFrom = var.ecs_clerk_secret_arn },
-  ]
-  api_secrets = concat(local.db_secrets, local.clerk_secrets)
+  api_secrets = concat(local.db_secrets, local.app_secret_entries)
 }
 
 resource "aws_ecr_repository" "api" {
@@ -50,6 +47,27 @@ resource "aws_iam_role" "ecs_execution" {
 resource "aws_iam_role_policy_attachment" "ecs_execution_managed" {
   role       = aws_iam_role.ecs_execution.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+
+# Required for container `secrets` (Secrets Manager valueFrom) — not covered by AmazonECSTaskExecutionRolePolicy.
+resource "aws_iam_role_policy" "ecs_execution_secrets" {
+  name = "${var.app_name}-${var.environment}-ecs-execution-secrets"
+  role = aws_iam_role.ecs_execution.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "SecretsManagerInjectedEnv"
+        Effect   = "Allow"
+        Action   = "secretsmanager:GetSecretValue"
+        Resource = concat(
+          [local.db_secret_arn],
+          [for s in values(aws_secretsmanager_secret.app_env) : s.arn],
+        )
+      },
+    ]
+  })
 }
 
 resource "aws_iam_role" "ecs_task" {
@@ -238,8 +256,25 @@ resource "aws_ecs_task_definition" "api" {
         { name = "AWS_REGION", value = var.aws_region },
         { name = "CREDBL_S3_BUCKET", value = aws_s3_bucket.pdf_bucket.bucket },
         { name = "CREDBL_S3_PREFIX", value = "uploads" },
+        { name = "GEMINI_MODEL", value = "gemini-2.5-flash" },
+        { name = "GEMINI_EMBEDDING_MODEL", value = "gemini-embedding-001" },
         { name = "CREDBL_PDF_QUEUE_NAME", value = aws_sqs_queue.pdf_queue.name },
+        { name = "CREDBL_VECTORDB_URL", value = "https://6d55233c-c9e5-41f9-811b-413398f3fa65.us-east-2-0.aws.cloud.qdrant.io:6333" },
+        { name = "CREDBL_VECTORDB_COLLECTION", value = "credbl_doc_chunks" },
+        { name = "CREDBL_WORKER_BATCH_SIZE", value = "5" },
+        { name = "CREDBL_WORKER_WAIT_SECONDS", value = "20" },
+        { name = "CREDBL_WORKER_VISIBILITY_TIMEOUT_SECONDS", value = "60" },
+        { name = "CREDBL_WORKER_LOG_LEVEL", value = "INFO" },
         { name = "CREDBL_START_WORKER_WITH_SERVER", value = tostring(var.ecs_start_worker_with_server) },
+        { name = "CREDBL_RAG_TOP_K", value = "25" },
+        { name = "CREDBL_RAG_SIMILARITY_CUTOFF", value = "0.25" },
+        { name = "CREDBL_RAG_FINAL_TOP_K", value = "15" },
+        { name = "CREDBL_LLAMA_PARSE_RESULT_TYPE", value = "markdown" },
+        { name = "CREDBL_DEFAULT_TENANT_ID", value = "credbl" },
+        { name = "PGSSLMODE", value = "require" },
+        { name = "PGHOST", value = aws_db_instance.postgres.address },
+        { name = "PGPORT", value = tostring(aws_db_instance.postgres.port) },
+        { name = "PGDATABASE", value = aws_db_instance.postgres.db_name },
         { name = "CREDBL_RUN_MIGRATIONS_ON_STARTUP", value = tostring(var.ecs_run_migrations_on_startup) },
         { name = "CLERK_JWT_AUDIENCE", value = var.ecs_clerk_jwt_audience },
         { name = "CLERK_AUTHORIZED_PARTIES", value = var.ecs_clerk_authorized_parties },

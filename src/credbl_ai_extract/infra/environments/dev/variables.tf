@@ -122,13 +122,13 @@ variable "ecs_alb_ingress_cidrs" {
 variable "ecs_start_worker_with_server" {
   description = "If true, starts SQS worker in-process (needs worker deps in image; often false on Fargate)"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "ecs_run_migrations_on_startup" {
   description = "If false, API tasks skip Alembic on boot (run migrations once in CI or a one-off task instead)"
   type        = bool
-  default     = false
+  default     = true
 }
 
 # --- Clerk JWT (credbl-base-token) ---
@@ -145,8 +145,16 @@ variable "ecs_clerk_authorized_parties" {
   default     = ""
 }
 
-variable "ecs_clerk_secret_arn" {
-  description = "Secrets Manager ARN holding CLERK_SECRET_KEY (sk_...). Leave empty until the secret exists; API will need CLERK_SECRET_KEY set for JWT verification."
-  type        = string
-  default     = ""
+# --- App secrets (Secrets Manager; see secrets.tf) ---
+
+variable "app_secret_initial_values" {
+  description = <<-EOT
+    Optional map of env var name -> initial secret string for first-time terraform apply.
+    Keys must match secrets.tf (CLERK_SECRET_KEY, GEMINI_API_KEY, etc.).
+    If omitted, a placeholder is stored; update values in Secrets Manager after apply.
+    After the first version exists, Terraform ignores changes to secret values (see secrets.tf lifecycle).
+  EOT
+  type        = map(string)
+  sensitive   = true
+  default     = {}
 }
