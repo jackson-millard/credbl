@@ -11,7 +11,53 @@ pip install -e ".[pdf,worker]"
 cp .env.example .env
 ```
 
-Set `OPENAI_API_KEY` in `.env`. For the SQS worker, also set `LLAMA_CLOUD_API_KEY` (LlamaParse) and point `CREDBL_VECTORDB_URL` at your Qdrant instance.
+For the SQS worker, also set `LLAMA_CLOUD_API_KEY` (LlamaParse) and point `CREDBL_VECTORDB_URL` at your Qdrant instance.
+
+## AWS: Upgrade the API Docker image (ECR + ECS)
+
+The [Dockerfile](Dockerfile) at the repo root builds the FastAPI image. Terraform creates the **private ECR** repository and ECS service; you **build and push** the image from your machine (or CI). Full stack details: [`src/credbl_ai_extract/infra/environments/dev/README.md`](src/credbl_ai_extract/infra/environments/dev/README.md).
+
+**Prerequisites**
+
+1. `terraform apply` has been run at least once so the ECR repo exists (`src/credbl_ai_extract/infra/environments/dev`).
+2. AWS CLI user can call **`ecr:GetAuthorizationToken`** and push to the repo (e.g. attach the managed policy **`AmazonEC2ContainerRegistryPowerUser`** to your IAM user, or use credentials that already have ECR push access).
+3. **Docker** is installed.
+
+**Steps** (replace `local-app` if you use another AWS CLI profile; run `terraform output` commands from the `dev` directory)
+
+1. From **`src/credbl_ai_extract/infra/environments/dev`**, note the image tag Terraform expects (variable `ecs_container_image_tag`, default **`latest`**) in `terraform.tfvars` or defaults—your pushed tag must match.
+
+2. From the **repo root** (`credible/`), authenticate Docker to ECR, then build and push.
+
+   **Platform:** ECS Fargate uses **linux/amd64** (x86_64) unless you configure ARM in the task definition. Docker on **Apple Silicon** defaults to **linux/arm64**, which causes `CannotPullContainerError` / manifest does not match platform `linux/amd64`. Always build for the task’s architecture, e.g. **`--platform linux/amd64`** below.
+
+```bash
+cd src/credbl_ai_extract/infra/environments/dev
+REGION="$(terraform output -raw aws_region)"
+REPO_URL="$(terraform output -raw ecr_api_repository_url)"
+TAG="latest"   # must match ecs_container_image_tag
+cd ../../../../..
+
+aws ecr get-login-password --region "$REGION" --profile local-app \
+  | docker login --username AWS --password-stdin "$(echo "$REPO_URL" | cut -d/ -f1)"
+
+docker build --platform linux/amd64 -t "${REPO_URL}:${TAG}" .
+docker push "${REPO_URL}:${TAG}"
+```
+
+3. **Roll the ECS service** so tasks pull the new image (required after every push, including when reusing the `latest` tag):
+
+```bash
+cd src/credbl_ai_extract/infra/environments/dev
+aws ecs update-service \
+  --region "$(terraform output -raw aws_region)" \
+  --cluster "$(terraform output -raw ecs_cluster_name)" \
+  --service "$(terraform output -raw ecs_service_name)" \
+  --force-new-deployment \
+  --profile local-app
+```
+
+4. Hit the load balancer: `http://$(terraform output -raw alb_dns_name)/` (from the `dev` directory).
 
 ## CLI
 
@@ -38,7 +84,7 @@ Upload metadata is stored in **PostgreSQL** (not the browser). Set a connection 
 - `CREDBL_DATABASE_URL` or `DATABASE_URL` — use the **async** driver, e.g.  
   `postgresql+asyncpg://USER:PASSWORD@HOST:5432/DBNAME`
 
-For **AWS**, use **Amazon RDS for PostgreSQL** (or Aurora PostgreSQL) in the same VPC as your API; put the endpoint and credentials in Secrets Manager / env vars on the task. Terraform for a dev stack (S3, SQS, **RDS PostgreSQL**, **ECS Fargate + ALB**, **ECR**) lives under [`src/credbl_ai_extract/infra/environments/dev/`](src/credbl_ai_extract/infra/environments/dev/README.md). The API runs as a **container on Fargate**, not on self-managed EC2. Build with the repo-root [`Dockerfile`](Dockerfile) and push to ECR as documented there.
+For **AWS**, use **Amazon RDS for PostgreSQL** (or Aurora PostgreSQL) in the same VPC as your API; put the endpoint and credentials in Secrets Manager / env vars on the task. Terraform for a dev stack (S3, SQS, **RDS PostgreSQL**, **ECS Fargate + ALB**, **ECR**) lives under [`src/credbl_ai_extract/infra/environments/dev/`](src/credbl_ai_extract/infra/environments/dev/README.md). The API runs as a **container on Fargate**, not on self-managed EC2. To build, push, and roll out a new image, see the **AWS: Upgrade the API Docker image (ECR + ECS)** section near the top of this file.
 
 Run migrations (from repo root, venv active, `psycopg2-binary` installed via `pip install -e ".[dev]"`):
 

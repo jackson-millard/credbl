@@ -37,6 +37,11 @@ output "db_master_user_secret_arn" {
   value       = aws_db_instance.postgres.master_user_secret[0].secret_arn
 }
 
+output "app_env_secret_arns" {
+  description = "Secrets Manager ARNs for API keys and tokens (one secret per env var name)"
+  value       = { for k, s in aws_secretsmanager_secret.app_env : k => s.arn }
+}
+
 output "db_connection_url_template" {
   description = "Build async/sync URLs after reading password from Secrets Manager"
   value = <<-EOT
