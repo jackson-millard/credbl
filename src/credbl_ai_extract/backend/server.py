@@ -22,6 +22,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.cors import CORSMiddleware
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
@@ -35,7 +36,13 @@ from credbl_ai_extract.backend.deps import (
 )
 from credbl_ai_extract.backend.document_types import list_document_types
 from credbl_ai_extract.backend.metadata_ingestion import UploadMetadataInput, normalize_document_type
-from credbl_ai_extract.backend.utils import env_bool, s3_bucket_from_env, aws_region_from_env, build_s3_key
+from credbl_ai_extract.backend.utils import (
+    cors_origins_from_env,
+    env_bool,
+    s3_bucket_from_env,
+    aws_region_from_env,
+    build_s3_key,
+)
 
 load_dotenv()
 
@@ -132,6 +139,16 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Credbl AI Extract", lifespan=lifespan)
+
+_cors_origins = cors_origins_from_env()
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 
 @app.get("/health")

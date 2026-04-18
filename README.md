@@ -29,6 +29,8 @@ The [Dockerfile](Dockerfile) at the repo root builds the FastAPI image. Terrafor
 
 2. From the **repo root** (`credible/`), authenticate Docker to ECR, then build and push.
 
+   **Script:** from the repo root, **`./scripts/deploy-backend.sh`** performs login, build, and push (use **`./scripts/deploy-backend.sh --roll-ecs`** to also force a new ECS deployment). Optional **`ECS_CONTAINER_IMAGE_TAG`** (default `latest`) must match Terraform’s `ecs_container_image_tag`.
+
    **Platform:** ECS Fargate uses **linux/amd64** (x86_64) unless you configure ARM in the task definition. Docker on **Apple Silicon** defaults to **linux/arm64**, which causes `CannotPullContainerError` / manifest does not match platform `linux/amd64`. Always build for the task’s architecture, e.g. **`--platform linux/amd64`** below.
 
 ```bash

@@ -67,3 +67,19 @@ output "ecs_cluster_name" {
 output "ecs_service_name" {
   value = aws_ecs_service.api.name
 }
+
+# Frontend (S3 + CloudFront)
+output "frontend_s3_bucket_name" {
+  description = "Sync built Vite assets: aws s3 sync frontend/dist/ s3://<this> --delete"
+  value       = aws_s3_bucket.frontend_web.bucket
+}
+
+output "cloudfront_distribution_id" {
+  description = "Invalidate after deploy: aws cloudfront create-invalidation --distribution-id <this> --paths \"/*\""
+  value       = aws_cloudfront_distribution.frontend.id
+}
+
+output "frontend_url" {
+  description = "HTTPS URL for the SPA (set Clerk / CORS as needed)"
+  value       = "https://${aws_cloudfront_distribution.frontend.domain_name}/"
+}

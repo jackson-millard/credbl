@@ -278,6 +278,10 @@ resource "aws_ecs_task_definition" "api" {
         { name = "CREDBL_RUN_MIGRATIONS_ON_STARTUP", value = tostring(var.ecs_run_migrations_on_startup) },
         { name = "CLERK_JWT_AUDIENCE", value = var.ecs_clerk_jwt_audience },
         { name = "CLERK_AUTHORIZED_PARTIES", value = var.ecs_clerk_authorized_parties },
+        {
+          name  = "CREDBL_CORS_ORIGINS"
+          value = join(",", concat(["https://${aws_cloudfront_distribution.frontend.domain_name}"], var.ecs_cors_extra_origins))
+        },
       ]
 
       secrets = local.api_secrets
