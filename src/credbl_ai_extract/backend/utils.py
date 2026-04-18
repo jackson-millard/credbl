@@ -21,6 +21,14 @@ def env_bool(name: str, default: bool = False) -> bool:
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
+
+def cors_origins_from_env() -> list[str]:
+    """Comma-separated CREDBL_CORS_ORIGINS (e.g. CloudFront + localhost). Empty => no CORS middleware."""
+    raw = os.getenv("CREDBL_CORS_ORIGINS", "").strip()
+    if not raw:
+        return []
+    return [o.strip() for o in raw.split(",") if o.strip()]
+
 def build_chat_llm() -> GoogleGenAI:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:

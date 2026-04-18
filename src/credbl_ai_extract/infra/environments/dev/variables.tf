@@ -158,3 +158,17 @@ variable "app_secret_initial_values" {
   sensitive   = true
   default     = {}
 }
+
+# --- Frontend (S3 + CloudFront) ---
+
+variable "cloudfront_price_class" {
+  description = "CloudFront price class (e.g. PriceClass_100 for US/Europe/Israel)"
+  type        = string
+  default     = "PriceClass_100"
+}
+
+variable "ecs_cors_extra_origins" {
+  description = "Additional allowed browser origins for CREDBL_CORS_ORIGINS (prepended with HTTPS CloudFront URL in ecs.tf)"
+  type        = list(string)
+  default     = ["http://localhost:5173"]
+}
