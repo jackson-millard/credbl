@@ -14,15 +14,14 @@ from alembic.config import Config
 from botocore.exceptions import ClientError
 from contextlib import asynccontextmanager
 import logging
-import sys
 import threading
-import traceback
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.cors import CORSMiddleware
+from starlette.requests import Request
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
@@ -43,24 +42,11 @@ from credbl_ai_extract.backend.utils import (
     aws_region_from_env,
     build_s3_key,
 )
+from credbl_ai_extract.logging_config import configure_credbl_logging, request_id_var
 
 load_dotenv()
 
-
-def _configure_app_logging() -> None:
-    """Emit INFO+ for ``credbl_ai_extract`` on stderr; uvicorn owns root logging."""
-    pkg = logging.getLogger("credbl_ai_extract")
-    if pkg.handlers:
-        return
-    handler = logging.StreamHandler(sys.stderr)
-    handler.setLevel(logging.INFO)
-    handler.setFormatter(logging.Formatter("%(levelname)s:%(name)s:%(message)s"))
-    pkg.addHandler(handler)
-    pkg.setLevel(logging.INFO)
-    pkg.propagate = False
-
-
-_configure_app_logging()
+configure_credbl_logging()
 logger = logging.getLogger(__name__)
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -107,16 +93,9 @@ async def lifespan(app: FastAPI):
         try:
             await asyncio.to_thread(_run_alembic_migrations)
         except Exception:
-            # Uvicorn sometimes makes startup failures easy to miss; force stderr.
-            traceback.print_exc(file=sys.stderr)
-            logger.error(
-                "Alembic migrations failed (traceback printed above). "
+            logger.exception(
+                "Alembic migrations failed; startup aborted. "
                 "Check DB credentials, PGSSLMODE/sslmode for RDS, and network access."
-            )
-            print(
-                "Startup aborted: Alembic migrations failed.",
-                file=sys.stderr,
-                flush=True,
             )
             raise
         logger.info("Alembic migrations completed.")
@@ -135,10 +114,25 @@ async def lifespan(app: FastAPI):
             "Run `credbl-worker` separately or set CREDBL_START_WORKER_WITH_SERVER=true."
         )
     yield
+    logger.info("Lifespan shutdown: closing database pool.")
     await close_db()
 
 
 app = FastAPI(title="Credbl AI Extract", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def request_id_middleware(request: Request, call_next):
+    raw = request.headers.get("X-Request-ID")
+    rid = raw.strip() if raw and raw.strip() else str(uuid.uuid4())
+    token = request_id_var.set(rid)
+    try:
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = rid
+        return response
+    finally:
+        request_id_var.reset(token)
+
 
 _cors_origins = cors_origins_from_env()
 if _cors_origins:
@@ -148,6 +142,7 @@ if _cors_origins:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Request-ID"],
     )
 
 
@@ -170,13 +165,13 @@ async def list_uploads(
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[UploadOut]:
-    logger.info("list_uploads org=%s user=%s", org_id, user_id)
     result = await session.execute(
         select(TenantUpload)
         .where(TenantUpload.org_id == org_id)
         .order_by(TenantUpload.created_at.desc())
     )
     rows = result.scalars().all()
+    logger.info("list_uploads org=%s user=%s count=%d", org_id, user_id, len(rows))
     return [
         UploadOut(
             id=str(r.id),
@@ -207,7 +202,20 @@ async def delete_upload(
         )
     )
     if (result.rowcount or 0) == 0:
+        logger.info(
+            "delete_upload not_found org=%s user=%s upload_id=%s",
+            org_id,
+            user_id,
+            upload_id,
+        )
         raise HTTPException(status_code=404, detail="Upload not found.")
+    logger.info(
+        "delete_upload org=%s user=%s upload_id=%s rows=%s",
+        org_id,
+        user_id,
+        upload_id,
+        result.rowcount,
+    )
 
 @app.post("/api/ask", response_model=AskResponse)
 async def api_ask(
@@ -216,7 +224,6 @@ async def api_ask(
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> AskResponse:
-    logger.debug("api_ask org=%s user=%s", org_id, user_id)
     try:
         from langchain_core.messages import AIMessage, HumanMessage, messages_from_dict, messages_to_dict
 
@@ -235,6 +242,14 @@ async def api_ask(
     )
     chat_row = result.scalar_one_or_none()
     raw_messages = list(chat_row.messages) if chat_row and chat_row.messages is not None else []
+    logger.info(
+        "api_ask start org=%s user=%s conversation_id=%s prompt_chars=%d raw_db_messages=%d",
+        org_id,
+        user_id,
+        body.conversation_id,
+        len(body.prompt),
+        len(raw_messages),
+    )
     try:
         history = messages_from_dict(raw_messages)
     except Exception as exc:
@@ -249,10 +264,15 @@ async def api_ask(
             history,
         )
     except RuntimeError as exc:
+        logger.warning(
+            "api_ask rag_runtime_error org=%s conversation_id=%s detail=%s",
+            org_id,
+            body.conversation_id,
+            exc,
+        )
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:  # pragma: no cover
         logger.exception("RAG query failed")
-        print(exc)
         raise HTTPException(status_code=500, detail="RAG query failed.") from exc
 
     answer = raw.get("answer", "")
@@ -278,6 +298,14 @@ async def api_ask(
         )
     )
 
+    logger.info(
+        "api_ask completed org=%s user=%s conversation_id=%s sources=%d answer_chars=%d",
+        org_id,
+        user_id,
+        body.conversation_id,
+        len(sources),
+        len(answer),
+    )
     return AskResponse(
         answer=answer,
         sources=sources,
@@ -293,11 +321,17 @@ async def delete_chat_session(
 ) -> None:
     if not conversation_id.strip() or len(conversation_id) > 200:
         raise HTTPException(status_code=400, detail="Invalid conversation_id.")
-    await session.execute(
+    result = await session.execute(
         delete(ChatSession).where(
             ChatSession.org_id == org_id,
             ChatSession.conversation_id == conversation_id.strip(),
         )
+    )
+    logger.info(
+        "delete_chat_session org=%s conversation_id=%s rows=%s",
+        org_id,
+        conversation_id.strip(),
+        result.rowcount,
     )
 
 
@@ -372,8 +406,23 @@ async def _upload_pdf(
 
         contents = await file.read()
         digest = hashlib.sha256(contents).hexdigest()
+        logger.info(
+            "upload_pdf start org=%s user=%s document_type=%s bytes=%d sha256_prefix=%s filename=%s",
+            org_id,
+            user_id,
+            upload_meta.document_type.value,
+            len(contents),
+            digest[:12],
+            file.filename or "",
+        )
         if content_sha256 is not None and content_sha256.strip():
             if digest.lower() != content_sha256.strip().lower():
+                logger.warning(
+                    "upload_pdf sha256_mismatch org=%s expected_prefix=%s actual_prefix=%s",
+                    org_id,
+                    content_sha256.strip()[:12],
+                    digest[:12],
+                )
                 raise HTTPException(
                     status_code=400,
                     detail="content_sha256 does not match the uploaded file.",
@@ -387,6 +436,13 @@ async def _upload_pdf(
         )
         dup = existing.scalar_one_or_none()
         if dup is not None:
+            logger.info(
+                "upload_pdf duplicate org=%s sha256_prefix=%s existing_upload_id=%s s3_key=%s",
+                org_id,
+                digest[:12],
+                dup.id,
+                dup.s3_key,
+            )
             return JSONResponse(
                 status_code=409,
                 content={
@@ -424,6 +480,13 @@ async def _upload_pdf(
                 },
             },
         )
+        logger.info(
+            "upload_pdf s3_put_object ok org=%s bucket=%s s3_key=%s bytes=%d",
+            org_id,
+            bucket,
+            s3_key,
+            len(contents),
+        )
 
         row = TenantUpload(
             org_id=org_id,
@@ -446,10 +509,21 @@ async def _upload_pdf(
             )
             dup2 = existing2.scalar_one_or_none()
             if dup2 is None:
+                logger.error(
+                    "upload_pdf integrity_race org=%s sha256_prefix=%s no_existing_row",
+                    org_id,
+                    digest[:12],
+                )
                 raise HTTPException(
                     status_code=500,
                     detail="Upload conflict but existing row not found.",
                 ) from None
+            logger.info(
+                "upload_pdf duplicate_after_race org=%s sha256_prefix=%s existing_upload_id=%s",
+                org_id,
+                digest[:12],
+                dup2.id,
+            )
             return JSONResponse(
                 status_code=409,
                 content={
@@ -462,12 +536,23 @@ async def _upload_pdf(
     except HTTPException:
         raise
     except ClientError as e:
+        logger.error("upload_pdf s3_client_error org=%s error=%s", org_id, e)
         return JSONResponse(content={"error": str(e)})
     except KeyError as e:
+        logger.warning("upload_pdf bad_request org=%s detail=%s", org_id, e)
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:  # pragma: no cover
+        logger.exception("upload_pdf failed org=%s", org_id)
         raise HTTPException(status_code=500, detail=str(e)) from e
 
+    logger.info(
+        "upload_pdf success org=%s user=%s upload_id=%s s3_key=%s bytes=%d",
+        org_id,
+        user_id,
+        row.id,
+        s3_key,
+        len(contents),
+    )
     return JSONResponse(
         content={
             "message": "Upload successful",
@@ -481,9 +566,12 @@ async def _upload_pdf(
 def _run_worker_entrypoint() -> None:
     """Lazy import so the API process can start without loading Llama/Qdrant deps when the worker is off."""
     logger.info("Starting worker entrypoint")
-    from credbl_ai_extract.backend.worker import run_worker
+    try:
+        from credbl_ai_extract.backend.worker import run_worker
 
-    run_worker()
+        run_worker()
+    except Exception:
+        logger.exception("Background worker thread exited with an error")
 
 
 def _run_alembic_migrations() -> None:

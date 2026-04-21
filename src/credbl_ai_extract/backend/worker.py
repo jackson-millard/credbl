@@ -23,6 +23,7 @@ from credbl_ai_extract.backend.metadata_ingestion import (
 )
 from credbl_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
 from credbl_ai_extract.backend.workerFunctions.markdown_ingester import ingest_markdown_documents_to_qdrant
+from credbl_ai_extract.logging_config import configure_credbl_logging
 
 load_dotenv()
 
@@ -44,34 +45,40 @@ class WorkerConfig:
     wait_time_seconds: int
     visibility_timeout_seconds: int
 
-def _worker_log_level() -> int:
-    name = os.getenv("CREDBL_WORKER_LOG_LEVEL", "INFO").upper()
-    return getattr(logging, name, logging.INFO)
-
-
 def run_worker() -> None:
     """Continuously poll SQS, process each S3 event, and ack successful messages."""
-    # Do not call logging.basicConfig here: it runs in a background thread after uvicorn
-    # configures logging, and can make API / uvicorn logs appear to stop or reorder badly.
-    logger.setLevel(_worker_log_level())
+    # stderr handler + levels (standalone worker has no server import; in-process skips duplicate handlers).
+    configure_credbl_logging(worker_module=True)
+
     config = _load_config()
+    logger.info(
+        "Worker config loaded: queue=%s region=%s collection=%s embedding_model=%s llama_parse=%s",
+        config.queue_name or "(missing)",
+        config.aws_region or "(default)",
+        config.vector_db_collection,
+        config.embedding_model,
+        config.llama_parse_result_type,
+    )
+
     session = _build_boto3_session(config)
     sqs_client = session.client("sqs", region_name=config.aws_region)
     s3_client = session.client("s3", region_name=config.aws_region)
     queue_url = _resolve_queue_url(sqs_client, config.queue_name)
+    logger.info("Resolved SQS queue URL for queue=%s", config.queue_name)
 
+    logger.info("Initializing Qdrant client for %s", config.vector_db_url)
     qdrant_client = _build_qdrant_client(config)
     vector_store = QdrantVectorStore(
         client=qdrant_client,
         collection_name=config.vector_db_collection,
     )
+    logger.info("Initializing Gemini embedding model %s", config.embedding_model)
     embed_model = _build_gemini_embedding_model(config)
 
     logger.info(
-        "Worker started: queue=%s collection=%s embedding_model=%s llama_parse=%s",
+        "Worker ready: polling queue=%s collection=%s llama_parse=%s",
         config.queue_name,
         config.vector_db_collection,
-        config.embedding_model,
         config.llama_parse_result_type,
     )
 
@@ -212,7 +219,13 @@ def _process_single_s3_object(
         doc_type=doc_type,
     )
 
-    logger.info("Documents: %s", documents)
+    logger.debug("LlamaParse documents detail: %s", documents)
+    logger.info(
+        "LlamaParse produced %s document(s) for s3://%s/%s",
+        len(documents),
+        bucket,
+        key,
+    )
     if not documents:
         logger.warning("LlamaParse returned no documents for '%s/%s'; skipping.", bucket, key)
         return

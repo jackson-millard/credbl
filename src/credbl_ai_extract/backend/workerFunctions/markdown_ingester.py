@@ -1,7 +1,6 @@
-
-
 from __future__ import annotations
 
+import logging
 import re
 from typing import List
 
@@ -16,6 +15,8 @@ from credbl_ai_extract.backend.document_types import DocumentType
 from credbl_ai_extract.backend.metadata_ingestion import NormalizedDocumentMetadata
 
 from credbl_ai_extract.backend.utils import build_chat_llm
+
+logger = logging.getLogger(__name__)
 
 # Image / layout commentary from the PDF pipeline; not useful for retrieval vs body text.
 _DOCUMENT_ANALYSIS_RE = re.compile(
@@ -110,6 +111,13 @@ def ingest_markdown_documents_to_qdrant(
     vector_store: QdrantVectorStore,
 ) -> int:
     """Chunk markdown with hierarchical sentence splitting, embed, upsert via Qdrant."""
+    logger.info(
+        "ingest_markdown start object_id=%s org=%s doc_type=%s source_docs=%d",
+        object_id,
+        org_id,
+        doc_type.key,
+        len(documents),
+    )
     nodes = markdown_documents_to_nodes(
         documents,
         doc_type=doc_type,
@@ -120,10 +128,22 @@ def ingest_markdown_documents_to_qdrant(
         org_id=org_id,
     )
     storage_context = StorageContext.from_defaults(vector_store=vector_store)
+    logger.info(
+        "ingest_markdown embedding object_id=%s org=%s nodes=%d",
+        object_id,
+        org_id,
+        len(nodes),
+    )
     VectorStoreIndex(
         nodes,
         storage_context=storage_context,
         embed_model=embed_model,
         show_progress=False,
+    )
+    logger.info(
+        "ingest_markdown done object_id=%s org=%s nodes_upserted=%d",
+        object_id,
+        org_id,
+        len(nodes),
     )
     return len(nodes)

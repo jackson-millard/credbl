@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 
@@ -8,6 +9,9 @@ from clerk_backend_api.security.verifytoken import verify_token_async
 from fastapi import Header, HTTPException
 
 from credbl_ai_extract.backend.utils import env_bool
+
+logger = logging.getLogger(__name__)
+_bypass_log_once = False
 
 
 @dataclass(frozen=True)
@@ -85,7 +89,13 @@ async def get_auth_context(
     authorization: str | None = Header(None, alias="Authorization"),
 ) -> AuthContext:
     """Verify Clerk JWT from Authorization Bearer or dev bypass."""
+    global _bypass_log_once
     if _auth_bypass_enabled():
+        if not _bypass_log_once:
+            logger.warning(
+                "CREDBL_AUTH_BYPASS is enabled; JWT verification is skipped (dev only)."
+            )
+            _bypass_log_once = True
         return _bypass_context()
 
     if not authorization or not authorization.startswith("Bearer "):
@@ -103,6 +113,7 @@ async def get_auth_context(
     try:
         payload = await verify_token_async(token, options)
     except TokenVerificationError as exc:
+        logger.info("JWT verification failed: %s", exc)
         raise HTTPException(status_code=401, detail="Invalid or expired token.") from exc
 
     user_id = _user_id_from_payload(payload)

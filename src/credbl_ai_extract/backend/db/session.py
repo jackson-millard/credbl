@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import AsyncGenerator
 from urllib.parse import quote_plus
@@ -8,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 _engine = None
 _session_factory = None
+
+logger = logging.getLogger(__name__)
 
 
 def database_url_async() -> str:
@@ -47,11 +50,18 @@ async def init_db() -> None:
         class_=AsyncSession,
         expire_on_commit=False,
     )
+    host = os.getenv("PGHOST", "").strip()
+    db = os.getenv("PGDATABASE", "").strip()
+    if host and db:
+        logger.info("Database pool ready (host=%s database=%s).", host, db)
+    else:
+        logger.info("Database pool ready (async URL from CREDBL_DATABASE_URL / DATABASE_URL).")
 
 
 async def close_db() -> None:
     global _engine, _session_factory
     if _engine is not None:
+        logger.info("Disposing database connection pool.")
         await _engine.dispose()
     _engine = None
     _session_factory = None

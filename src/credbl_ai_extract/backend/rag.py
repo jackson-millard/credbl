@@ -149,6 +149,7 @@ def _cached_vector_index() -> VectorStoreIndex:
     if not collection:
         raise RuntimeError("Missing CREDBL_VECTORDB_COLLECTION.")
 
+    logger.info("Building RAG vector index (collection=%s, one-time per process).", collection)
     qdrant = _build_qdrant_client()
     _ensure_org_id_payload_index(qdrant, collection)
     vector_store = QdrantVectorStore(client=qdrant, collection_name=collection)
@@ -158,6 +159,7 @@ def _cached_vector_index() -> VectorStoreIndex:
 
 @lru_cache(maxsize=128)
 def _cached_query_engine(org_id: str) -> RetrieverQueryEngine:
+    logger.info("Building RetrieverQueryEngine for org_id=%s", org_id)
     index = _cached_vector_index()
     llm = _build_chat_llm()
     top_k = _env_int("CREDBL_RAG_TOP_K", 5)
@@ -215,12 +217,19 @@ def _run_query_with_history(payload: Dict[str, Any]) -> Dict[str, Any]:
     chat_history = payload.get("history") or []
     query_text = _build_query_with_history(prompt, chat_history)
     if not query_text:
+        logger.info("RAG skipped empty query after history merge.")
         return {"answer": "", "sources": []}
 
     oid = rag_org_id.get()
     if not oid:
         raise RuntimeError("Missing RAG org scope (org_id).")
 
+    logger.info(
+        "RAG query start org=%s query_chars=%d history_turns_cap=%d",
+        oid,
+        len(query_text),
+        min(len(chat_history or []), MAX_HISTORY_TURNS),
+    )
     engine = _cached_query_engine(oid)
     response = engine.query(query_text)
     sources: List[Dict[str, Any]] = []
@@ -233,7 +242,14 @@ def _run_query_with_history(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "metadata": dict(node.metadata) if node.metadata else {},
             }
         )
+    answer = response.response or ""
+    logger.info(
+        "RAG query done org=%s source_nodes=%d answer_chars=%d",
+        oid,
+        len(sources),
+        len(answer),
+    )
     return {
-        "answer": response.response or "",
+        "answer": answer,
         "sources": sources,
     }
