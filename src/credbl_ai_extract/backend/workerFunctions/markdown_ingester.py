@@ -14,6 +14,7 @@ from llama_index.core.node_parser import MarkdownElementNodeParser
 from credbl_ai_extract.backend.document_types import DocumentType
 from credbl_ai_extract.backend.metadata_ingestion import NormalizedDocumentMetadata
 
+from credbl_ai_extract.backend.gemini_retry import call_with_gemini_retry
 from credbl_ai_extract.backend.utils import build_chat_llm
 
 logger = logging.getLogger(__name__)
@@ -118,32 +119,40 @@ def ingest_markdown_documents_to_qdrant(
         doc_type.key,
         len(documents),
     )
-    nodes = markdown_documents_to_nodes(
-        documents,
-        doc_type=doc_type,
-        bucket=bucket,
-        key=key,
-        object_id=object_id,
-        document_metadata=document_metadata,
-        org_id=org_id,
-    )
-    storage_context = StorageContext.from_defaults(vector_store=vector_store)
-    logger.info(
-        "ingest_markdown embedding object_id=%s org=%s nodes=%d",
-        object_id,
-        org_id,
-        len(nodes),
-    )
-    VectorStoreIndex(
-        nodes,
-        storage_context=storage_context,
-        embed_model=embed_model,
-        show_progress=False,
+
+    def _ingest_once() -> int:
+        nodes = markdown_documents_to_nodes(
+            documents,
+            doc_type=doc_type,
+            bucket=bucket,
+            key=key,
+            object_id=object_id,
+            document_metadata=document_metadata,
+            org_id=org_id,
+        )
+        storage_context = StorageContext.from_defaults(vector_store=vector_store)
+        logger.info(
+            "ingest_markdown embedding object_id=%s org=%s nodes=%d",
+            object_id,
+            org_id,
+            len(nodes),
+        )
+        VectorStoreIndex(
+            nodes,
+            storage_context=storage_context,
+            embed_model=embed_model,
+            show_progress=False,
+        )
+        return len(nodes)
+
+    n = call_with_gemini_retry(
+        _ingest_once,
+        operation_name=f"ingest_markdown object_id={object_id}",
     )
     logger.info(
         "ingest_markdown done object_id=%s org=%s nodes_upserted=%d",
         object_id,
         org_id,
-        len(nodes),
+        n,
     )
-    return len(nodes)
+    return n

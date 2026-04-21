@@ -29,7 +29,7 @@ resource "aws_sqs_queue" "pdf_queue" {
 
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.pdf_dlq.arn
-    maxReceiveCount     = 3
+    maxReceiveCount     = 8
   })
 }
 
