@@ -81,6 +81,9 @@ class UploadOut(BaseModel):
     s3_key: str
     file_name: str
     uploaded_by_user_id: str | None = None
+    ingestion_status: str
+    ingestion_error: str | None = None
+    ingestion_error_code: str | None = None
     created_at: datetime
 
 @asynccontextmanager
@@ -181,6 +184,9 @@ async def list_uploads(
             s3_key=r.s3_key,
             file_name=r.file_name,
             uploaded_by_user_id=r.uploaded_by_user_id,
+            ingestion_status=r.ingestion_status,
+            ingestion_error=r.ingestion_error,
+            ingestion_error_code=r.ingestion_error_code,
             created_at=r.created_at,
         )
         for r in rows
@@ -391,6 +397,9 @@ async def _upload_pdf(
     user_id: str | None,
     session: AsyncSession,
 ) -> JSONResponse:
+    row: TenantUpload | None = None
+    digest: str | None = None
+    s3_key: str | None = None
     try:
         upload_meta = UploadMetadataInput(
             property_address=property_address,
@@ -428,6 +437,11 @@ async def _upload_pdf(
                     detail="content_sha256 does not match the uploaded file.",
                 )
 
+        s3_key = build_s3_key(org_id, upload_meta.document_type.value, digest)
+        bucket = s3_bucket_from_env()
+        region = aws_region_from_env()
+        s3_client = boto3.client("s3", region_name=region)
+
         existing = await session.execute(
             select(TenantUpload).where(
                 TenantUpload.org_id == org_id,
@@ -436,50 +450,170 @@ async def _upload_pdf(
         )
         dup = existing.scalar_one_or_none()
         if dup is not None:
-            logger.info(
-                "upload_pdf duplicate org=%s sha256_prefix=%s existing_upload_id=%s s3_key=%s",
-                org_id,
-                digest[:12],
-                dup.id,
-                dup.s3_key,
+            st = dup.ingestion_status
+            if st == "completed":
+                logger.info(
+                    "upload_pdf duplicate_completed org=%s sha256_prefix=%s existing_upload_id=%s",
+                    org_id,
+                    digest[:12],
+                    dup.id,
+                )
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        "detail": "This file was already uploaded (same content).",
+                        "s3_key": dup.s3_key,
+                        "upload_id": str(dup.id),
+                        "ingestion_status": dup.ingestion_status,
+                        "ingestion_error": dup.ingestion_error,
+                        "ingestion_error_code": dup.ingestion_error_code,
+                    },
+                )
+            if st == "pending":
+                logger.info(
+                    "upload_pdf duplicate_pending org=%s sha256_prefix=%s existing_upload_id=%s",
+                    org_id,
+                    digest[:12],
+                    dup.id,
+                )
+                return JSONResponse(
+                    status_code=409,
+                    content={
+                        "detail": "This file is already being processed. Check back shortly.",
+                        "s3_key": dup.s3_key,
+                        "upload_id": str(dup.id),
+                        "ingestion_status": dup.ingestion_status,
+                        "ingestion_error": dup.ingestion_error,
+                        "ingestion_error_code": dup.ingestion_error_code,
+                    },
+                )
+            if st == "failed":
+                dup.ingestion_status = "pending"
+                dup.ingestion_error = None
+                dup.ingestion_error_code = None
+                dup.document_type = upload_meta.document_type.value
+                dup.s3_key = s3_key
+                dup.file_name = file.filename or "document.pdf"
+                dup.uploaded_by_user_id = user_id
+                row = dup
+                await session.flush()
+            else:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Unknown ingestion_status {st!r} for existing upload.",
+                )
+        else:
+            row = TenantUpload(
+                org_id=org_id,
+                content_sha256=digest,
+                document_type=upload_meta.document_type.value,
+                s3_key=s3_key,
+                file_name=file.filename or "document.pdf",
+                uploaded_by_user_id=user_id,
+                ingestion_status="pending",
+                ingestion_error=None,
+                ingestion_error_code=None,
             )
-            return JSONResponse(
-                status_code=409,
-                content={
-                    "detail": "This file was already uploaded (same content).",
-                    "s3_key": dup.s3_key,
-                    "upload_id": str(dup.id),
+            session.add(row)
+            try:
+                await session.flush()
+            except IntegrityError:
+                await session.rollback()
+                existing2 = await session.execute(
+                    select(TenantUpload).where(
+                        TenantUpload.org_id == org_id,
+                        TenantUpload.content_sha256 == digest,
+                    )
+                )
+                dup2 = existing2.scalar_one_or_none()
+                if dup2 is None:
+                    logger.error(
+                        "upload_pdf integrity_race org=%s sha256_prefix=%s no_existing_row",
+                        org_id,
+                        digest[:12],
+                    )
+                    raise HTTPException(
+                        status_code=500,
+                        detail="Upload conflict but existing row not found.",
+                    ) from None
+                st2 = dup2.ingestion_status
+                if st2 == "completed":
+                    logger.info(
+                        "upload_pdf duplicate_after_race_completed org=%s sha256_prefix=%s id=%s",
+                        org_id,
+                        digest[:12],
+                        dup2.id,
+                    )
+                    return JSONResponse(
+                        status_code=409,
+                        content={
+                            "detail": "This file was already uploaded (same content).",
+                            "s3_key": dup2.s3_key,
+                            "upload_id": str(dup2.id),
+                            "ingestion_status": dup2.ingestion_status,
+                            "ingestion_error": dup2.ingestion_error,
+                            "ingestion_error_code": dup2.ingestion_error_code,
+                        },
+                    )
+                if st2 == "pending":
+                    logger.info(
+                        "upload_pdf duplicate_after_race_pending org=%s sha256_prefix=%s id=%s",
+                        org_id,
+                        digest[:12],
+                        dup2.id,
+                    )
+                    return JSONResponse(
+                        status_code=409,
+                        content={
+                            "detail": "This file is already being processed. Check back shortly.",
+                            "s3_key": dup2.s3_key,
+                            "upload_id": str(dup2.id),
+                            "ingestion_status": dup2.ingestion_status,
+                            "ingestion_error": dup2.ingestion_error,
+                            "ingestion_error_code": dup2.ingestion_error_code,
+                        },
+                    )
+                logger.warning(
+                    "upload_pdf integrity_race_unexpected_status org=%s status=%s id=%s",
+                    org_id,
+                    st2,
+                    dup2.id,
+                )
+                raise HTTPException(
+                    status_code=409,
+                    detail="Upload conflict; please retry in a moment.",
+                ) from None
+
+        assert row is not None
+        try:
+            s3_client.upload_fileobj(
+                io.BytesIO(contents),
+                bucket,
+                s3_key,
+                ExtraArgs={
+                    "ContentType": "application/pdf",
+                    "Metadata": {
+                        "document-type": upload_meta.document_type.value,
+                        "property-address": upload_meta.property_address,
+                        "property-name": upload_meta.property_name or "",
+                        "owner": upload_meta.owner or "",
+                        "city": upload_meta.city or "",
+                        "state": upload_meta.state or "",
+                        "zip": upload_meta.zip or "",
+                        "market": upload_meta.market or "",
+                        "submarket": upload_meta.submarket or "",
+                        "source": "web-ui",
+                        "content-sha256": digest,
+                        "tenant-id": tenant_id or "",
+                        "org-id": org_id,
+                        "upload-id": str(row.id),
+                    },
                 },
             )
+        except ClientError:
+            await session.rollback()
+            raise
 
-        s3_key = build_s3_key(org_id, upload_meta.document_type.value, digest)
-        bucket = s3_bucket_from_env()
-        region = aws_region_from_env()
-        s3_client = boto3.client("s3", region_name=region)
-
-        s3_client.upload_fileobj(
-            io.BytesIO(contents),
-            bucket,
-            s3_key,
-            ExtraArgs={
-                "ContentType": "application/pdf",
-                "Metadata": {
-                    "document-type": upload_meta.document_type.value,
-                    "property-address": upload_meta.property_address,
-                    "property-name": upload_meta.property_name or "",
-                    "owner": upload_meta.owner or "",
-                    "city": upload_meta.city or "",
-                    "state": upload_meta.state or "",
-                    "zip": upload_meta.zip or "",
-                    "market": upload_meta.market or "",
-                    "submarket": upload_meta.submarket or "",
-                    "source": "web-ui",
-                    "content-sha256": digest,
-                    "tenant-id": tenant_id or "",
-                    "org-id": org_id,
-                },
-            },
-        )
         logger.info(
             "upload_pdf s3_put_object ok org=%s bucket=%s s3_key=%s bytes=%d",
             org_id,
@@ -488,56 +622,11 @@ async def _upload_pdf(
             len(contents),
         )
 
-        row = TenantUpload(
-            org_id=org_id,
-            content_sha256=digest,
-            document_type=upload_meta.document_type.value,
-            s3_key=s3_key,
-            file_name=file.filename or "document.pdf",
-            uploaded_by_user_id=user_id,
-        )
-        session.add(row)
-        try:
-            await session.flush()
-        except IntegrityError:
-            await session.rollback()
-            existing2 = await session.execute(
-                select(TenantUpload).where(
-                    TenantUpload.org_id == org_id,
-                    TenantUpload.content_sha256 == digest,
-                )
-            )
-            dup2 = existing2.scalar_one_or_none()
-            if dup2 is None:
-                logger.error(
-                    "upload_pdf integrity_race org=%s sha256_prefix=%s no_existing_row",
-                    org_id,
-                    digest[:12],
-                )
-                raise HTTPException(
-                    status_code=500,
-                    detail="Upload conflict but existing row not found.",
-                ) from None
-            logger.info(
-                "upload_pdf duplicate_after_race org=%s sha256_prefix=%s existing_upload_id=%s",
-                org_id,
-                digest[:12],
-                dup2.id,
-            )
-            return JSONResponse(
-                status_code=409,
-                content={
-                    "detail": "This file was already uploaded (same content).",
-                    "s3_key": dup2.s3_key,
-                    "upload_id": str(dup2.id),
-                },
-            )
-
     except HTTPException:
         raise
     except ClientError as e:
         logger.error("upload_pdf s3_client_error org=%s error=%s", org_id, e)
-        return JSONResponse(content={"error": str(e)})
+        return JSONResponse(status_code=502, content={"error": str(e)})
     except KeyError as e:
         logger.warning("upload_pdf bad_request org=%s detail=%s", org_id, e)
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -545,6 +634,7 @@ async def _upload_pdf(
         logger.exception("upload_pdf failed org=%s", org_id)
         raise HTTPException(status_code=500, detail=str(e)) from e
 
+    assert row is not None and digest is not None and s3_key is not None
     logger.info(
         "upload_pdf success org=%s user=%s upload_id=%s s3_key=%s bytes=%d",
         org_id,
@@ -559,6 +649,9 @@ async def _upload_pdf(
             "s3_key": s3_key,
             "content_sha256": digest,
             "upload_id": str(row.id),
+            "ingestion_status": row.ingestion_status,
+            "ingestion_error": row.ingestion_error,
+            "ingestion_error_code": row.ingestion_error_code,
         }
     )
 

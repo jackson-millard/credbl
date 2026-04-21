@@ -15,8 +15,18 @@ type UploadRow = {
   s3_key: string;
   file_name: string;
   uploaded_by_user_id?: string | null;
+  ingestion_status: string;
+  ingestion_error?: string | null;
+  ingestion_error_code?: string | null;
   created_at: string;
 };
+
+function statusLabel(status: string): string {
+  if (status === "completed") return "Ready";
+  if (status === "pending") return "Processing";
+  if (status === "failed") return "Failed";
+  return status;
+}
 
 function formatWhen(iso: string): string {
   try {
@@ -102,6 +112,15 @@ export default function UploadPage() {
   useEffect(() => {
     void loadUploads();
   }, [loadUploads]);
+
+  useEffect(() => {
+    const hasPending = history.some((r) => r.ingestion_status === "pending");
+    if (!hasPending) return;
+    const t = window.setInterval(() => {
+      void loadUploads();
+    }, 8000);
+    return () => window.clearInterval(t);
+  }, [history, loadUploads]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -343,8 +362,9 @@ export default function UploadPage() {
           hidden={!uploadsOpen}
         >
           <p className="upload-history-note">
-            Duplicates are blocked by file content (SHA-256) per tenant in PostgreSQL and
-            S3. Removing a row only deletes the record, not the object in S3.
+            The same PDF (SHA-256) cannot be uploaded again after ingestion completes.
+            Failed uploads can be retried. Removing a row only deletes the record, not the
+            object in S3.
           </p>
           {historyError ? <p className="error">{historyError}</p> : null}
           {history.length === 0 && !historyError ? (
@@ -358,7 +378,17 @@ export default function UploadPage() {
                     <div>
                       <strong>{row.file_name}</strong>
                       <span className="muted"> · {row.document_type}</span>
+                      <span className="muted"> · {statusLabel(row.ingestion_status)}</span>
                       <div className="upload-meta">{formatWhen(row.created_at)}</div>
+                      {row.ingestion_status === "failed" &&
+                      (row.ingestion_error || row.ingestion_error_code) ? (
+                        <div className="upload-meta error" role="alert">
+                          {row.ingestion_error_code
+                            ? `${row.ingestion_error_code}: `
+                            : ""}
+                          {row.ingestion_error ?? ""}
+                        </div>
+                      ) : null}
                     </div>
                     <button
                       type="button"

@@ -1,0 +1,87 @@
+"""Async PG updates for the SQS worker (sync entrypoint via asyncio.run)."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import uuid
+from typing import Optional
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from credbl_ai_extract.backend.db.session import database_url_async
+
+logger = logging.getLogger(__name__)
+
+
+async def update_upload_ingestion_async(
+    *,
+    upload_id: Optional[uuid.UUID],
+    org_id: str,
+    content_sha256: Optional[str],
+    ingestion_status: str,
+    ingestion_error: str | None = None,
+    ingestion_error_code: str | None = None,
+) -> None:
+    """Set ingestion status for one upload row (by id, or resolve id from org + sha)."""
+    url = database_url_async()
+    engine = create_async_engine(url, pool_pre_ping=True)
+    try:
+        uid = upload_id
+        if uid is None and content_sha256:
+            async with engine.connect() as conn:
+                r = await conn.execute(
+                    text(
+                        "SELECT id FROM uploads WHERE org_id = :org "
+                        "AND content_sha256 = :sha LIMIT 1"
+                    ),
+                    {"org": org_id, "sha": content_sha256},
+                )
+                row = r.first()
+                uid = row[0] if row else None
+        if uid is None:
+            logger.warning(
+                "update_upload_ingestion_no_row org=%s upload_id=%s sha256_prefix=%s",
+                org_id,
+                upload_id,
+                (content_sha256 or "")[:12] if content_sha256 else "",
+            )
+            return
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "UPDATE uploads SET ingestion_status = :st, "
+                    "ingestion_error = :err, ingestion_error_code = :ecode "
+                    "WHERE id = :id"
+                ),
+                {
+                    "st": ingestion_status,
+                    "err": ingestion_error,
+                    "ecode": ingestion_error_code,
+                    "id": uid,
+                },
+            )
+    finally:
+        await engine.dispose()
+
+
+def update_upload_ingestion_sync(
+    *,
+    upload_id: Optional[uuid.UUID],
+    org_id: str,
+    content_sha256: Optional[str],
+    ingestion_status: str,
+    ingestion_error: str | None = None,
+    ingestion_error_code: str | None = None,
+) -> None:
+    asyncio.run(
+        update_upload_ingestion_async(
+            upload_id=upload_id,
+            org_id=org_id,
+            content_sha256=content_sha256,
+            ingestion_status=ingestion_status,
+            ingestion_error=ingestion_error,
+            ingestion_error_code=ingestion_error_code,
+        )
+    )

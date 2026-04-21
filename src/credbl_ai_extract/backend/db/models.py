@@ -13,7 +13,7 @@ class Base(DeclarativeBase):
 
 
 class TenantUpload(Base):
-    """One row per successful PDF upload, scoped by org + content hash."""
+    """One row per PDF upload (lifecycle: pending → completed | failed), scoped by org + content hash."""
 
     __tablename__ = "uploads"
     __table_args__ = (
@@ -35,6 +35,13 @@ class TenantUpload(Base):
     s3_key: Mapped[str] = mapped_column(Text, nullable=False)
     file_name: Mapped[str] = mapped_column(String(1024), nullable=False)
     uploaded_by_user_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    ingestion_status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="pending",
+    )
+    ingestion_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ingestion_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
