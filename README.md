@@ -15,23 +15,20 @@ For the SQS worker, also set `LLAMA_CLOUD_API_KEY` (LlamaParse) and point `CREDB
 
 ## AWS: Upgrade the API Docker image (ECR + ECS)
 
-The [Dockerfile](Dockerfile) at the repo root builds the FastAPI image. Terraform creates the **private ECR** repository and ECS service; you **build and push** the image from your machine (or CI). Full stack details: [`src/credbl_ai_extract/infra/environments/dev/README.md`](src/credbl_ai_extract/infra/environments/dev/README.md).
+The [Dockerfile](Dockerfile) at the repo root builds the FastAPI image. Terraform creates the **private ECR** repository and ECS service; you **build and push** the image from your machine (or CI). Full stack details: `[src/credbl_ai_extract/infra/environments/dev/README.md](src/credbl_ai_extract/infra/environments/dev/README.md)`.
 
 **Prerequisites**
 
 1. `terraform apply` has been run at least once so the ECR repo exists (`src/credbl_ai_extract/infra/environments/dev`).
-2. AWS CLI user can call **`ecr:GetAuthorizationToken`** and push to the repo (e.g. attach the managed policy **`AmazonEC2ContainerRegistryPowerUser`** to your IAM user, or use credentials that already have ECR push access).
+2. AWS CLI user can call `**ecr:GetAuthorizationToken`** and push to the repo (e.g. attach the managed policy `**AmazonEC2ContainerRegistryPowerUser**` to your IAM user, or use credentials that already have ECR push access).
 3. **Docker** is installed.
 
 **Steps** (replace `local-app` if you use another AWS CLI profile; run `terraform output` commands from the `dev` directory)
 
-1. From **`src/credbl_ai_extract/infra/environments/dev`**, note the image tag Terraform expects (variable `ecs_container_image_tag`, default **`latest`**) in `terraform.tfvars` or defaults—your pushed tag must match.
-
+1. From `**src/credbl_ai_extract/infra/environments/dev`**, note the image tag Terraform expects (variable `ecs_container_image_tag`, default `**latest**`) in `terraform.tfvars` or defaults—your pushed tag must match.
 2. From the **repo root** (`credible/`), authenticate Docker to ECR, then build and push.
-
-   **Script:** from the repo root, **`./scripts/deploy-backend.sh`** performs login, build, and push (use **`./scripts/deploy-backend.sh --roll-ecs`** to also force a new ECS deployment). Optional **`ECS_CONTAINER_IMAGE_TAG`** (default `latest`) must match Terraform’s `ecs_container_image_tag`.
-
-   **Platform:** ECS Fargate uses **linux/amd64** (x86_64) unless you configure ARM in the task definition. Docker on **Apple Silicon** defaults to **linux/arm64**, which causes `CannotPullContainerError` / manifest does not match platform `linux/amd64`. Always build for the task’s architecture, e.g. **`--platform linux/amd64`** below.
+  **Script:** from the repo root, `**./scripts/deploy-backend.sh`** performs login, build, and push (use `**./scripts/deploy-backend.sh --roll-ecs**` to also force a new ECS deployment). Optional `**ECS_CONTAINER_IMAGE_TAG**` (default `latest`) must match Terraform’s `ecs_container_image_tag`.
+   **Platform:** ECS Fargate uses **linux/amd64** (x86_64) unless you configure ARM in the task definition. Docker on **Apple Silicon** defaults to **linux/arm64**, which causes `CannotPullContainerError` / manifest does not match platform `linux/amd64`. Always build for the task’s architecture, e.g. `**--platform linux/amd64`** below.
 
 ```bash
 cd src/credbl_ai_extract/infra/environments/dev
@@ -47,7 +44,7 @@ docker build --platform linux/amd64 -t "${REPO_URL}:${TAG}" .
 docker push "${REPO_URL}:${TAG}"
 ```
 
-3. **Roll the ECS service** so tasks pull the new image (required after every push, including when reusing the `latest` tag):
+1. **Roll the ECS service** so tasks pull the new image (required after every push, including when reusing the `latest` tag):
 
 ```bash
 cd src/credbl_ai_extract/infra/environments/dev
@@ -59,7 +56,7 @@ aws ecs update-service \
   --profile local-app
 ```
 
-4. Hit the load balancer: `http://$(terraform output -raw alb_dns_name)/` (from the `dev` directory).
+1. Hit the load balancer: `http://$(terraform output -raw alb_dns_name)/` (from the `dev` directory).
 
 ## CLI
 
@@ -77,16 +74,16 @@ credbl-extract extract --input ./your_doc.pdf
 
 ## Web UI (Vite + FastAPI)
 
-The React app lives in `frontend/`. Local dev uses the Vite dev server and proxies API calls to FastAPI on **port 8080** (same as [`.vscode/launch.json`](.vscode/launch.json)).
+The React app lives in `frontend/`. Local dev uses the Vite dev server and proxies API calls to FastAPI on **port 8080** (same as `[.vscode/launch.json](.vscode/launch.json)`).
 
 ### PostgreSQL (upload history + multi-tenant dedupe)
 
 Upload metadata is stored in **PostgreSQL** (not the browser). Set a connection URL in `.env`:
 
 - `CREDBL_DATABASE_URL` or `DATABASE_URL` — use the **async** driver, e.g.  
-  `postgresql+asyncpg://USER:PASSWORD@HOST:5432/DBNAME`
+`postgresql+asyncpg://USER:PASSWORD@HOST:5432/DBNAME`
 
-For **AWS**, use **Amazon RDS for PostgreSQL** (or Aurora PostgreSQL) in the same VPC as your API; put the endpoint and credentials in Secrets Manager / env vars on the task. Terraform for a dev stack (S3, SQS, **RDS PostgreSQL**, **ECS Fargate + ALB**, **ECR**) lives under [`src/credbl_ai_extract/infra/environments/dev/`](src/credbl_ai_extract/infra/environments/dev/README.md). The API runs as a **container on Fargate**, not on self-managed EC2. To build, push, and roll out a new image, see the **AWS: Upgrade the API Docker image (ECR + ECS)** section near the top of this file.
+For **AWS**, use **Amazon RDS for PostgreSQL** (or Aurora PostgreSQL) in the same VPC as your API; put the endpoint and credentials in Secrets Manager / env vars on the task. Terraform for a dev stack (S3, SQS, **RDS PostgreSQL**, **ECS Fargate + ALB**, **ECR**) lives under `[src/credbl_ai_extract/infra/environments/dev/](src/credbl_ai_extract/infra/environments/dev/README.md)`. The API runs as a **container on Fargate**, not on self-managed EC2. To build, push, and roll out a new image, see the **AWS: Upgrade the API Docker image (ECR + ECS)** section near the top of this file.
 
 Run migrations (from repo root, venv active, `psycopg2-binary` installed via `pip install -e ".[dev]"`):
 
@@ -95,9 +92,9 @@ export CREDBL_DATABASE_URL="postgresql+psycopg2://USER:PASSWORD@localhost:5432/c
 PYTHONPATH=src alembic upgrade head
 ```
 
-Use `postgresql+psycopg2://` for Alembic; the app uses `postgresql+asyncpg://` at runtime (see [`src/credbl_ai_extract/backend/db/session.py`](src/credbl_ai_extract/backend/db/session.py)).
+Use `postgresql+psycopg2://` for Alembic; the app uses `postgresql+asyncpg://` at runtime (see `[src/credbl_ai_extract/backend/db/session.py](src/credbl_ai_extract/backend/db/session.py)`).
 
-**Org scope:** Routes that touch uploads, lists, delete, or RAG require **`X-Org-ID`**, or set **`CREDBL_DEFAULT_ORG_ID`** on the server for local dev. Optional **`X-Tenant-ID`** is audit-only (S3 metadata); use **`CREDBL_DEFAULT_TENANT_ID`** / **`VITE_TENANT_ID`** if you want that label without sending the header. The frontend should set **`VITE_ORG_ID`** when Clerk has no active org (local dev), or rely on Clerk’s `orgId` when present.
+**Org scope:** Routes that touch uploads, lists, delete, or RAG require `**X-Org-ID`**, or set `**CREDBL_DEFAULT_ORG_ID**` on the server for local dev. Optional `**X-Tenant-ID**` is audit-only (S3 metadata); use `**CREDBL_DEFAULT_TENANT_ID**` / `**VITE_TENANT_ID**` if you want that label without sending the header. The frontend should set `**VITE_ORG_ID**` when Clerk has no active org (local dev), or rely on Clerk’s `orgId` when present.
 
 **1. API** (from repo root, venv active):
 
@@ -115,14 +112,14 @@ npm install
 npm run dev
 ```
 
-Create `frontend/.env` with **`VITE_ORG_ID`** (required when not using Clerk’s active org) and optionally `VITE_TENANT_ID` for audit metadata. The server must receive the same org via `X-Org-ID` or `CREDBL_DEFAULT_ORG_ID`.
+Create `frontend/.env` with `**VITE_ORG_ID**` (required when not using Clerk’s active org) and optionally `VITE_TENANT_ID` for audit metadata. The server must receive the same org via `X-Org-ID` or `CREDBL_DEFAULT_ORG_ID`.
 
 Open the URL Vite prints (usually `http://localhost:5173`).
 
 ## Async PDF Worker (SQS -> LlamaParse markdown -> LlamaIndex -> Qdrant)
 
 After upload, S3 sends an event to your SQS queue (`credbl-dev-pdf-queue`).
-The worker polls the queue, downloads each PDF from S3, converts it to **markdown** with **LlamaParse**, splits text by document type (LlamaIndex `SentenceSplitter`), embeds with **OpenAIEmbedding**, and upserts into **Qdrant** via **`QdrantClient` + `QdrantVectorStore`**.
+The worker polls the queue, downloads each PDF from S3, converts it to **markdown** with **LlamaParse**, splits text by document type (LlamaIndex `SentenceSplitter`), embeds with **OpenAIEmbedding**, and upserts into **Qdrant** via `**QdrantClient` + `QdrantVectorStore`**.
 
 Install worker dependencies:
 
@@ -178,3 +175,4 @@ docker run -p 6333:6333 -p 6334:6334 \
 -v "$(pwd)/qdrant_storage:/qdrant/storage:z" \
 qdrant/qdrant
 ```
+

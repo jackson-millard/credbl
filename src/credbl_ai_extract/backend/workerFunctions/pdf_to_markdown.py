@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import re
 from typing import List
@@ -13,6 +14,8 @@ from llama_cloud.types.parsing_create_params import (
     ProcessingOptions,
 )
 from credbl_ai_extract.backend.utils import ParseTier, llama_cloud_project_id, llama_cloud_organization_id, default_tier, require_llama_cloud_api_key
+
+logger = logging.getLogger(__name__)
 
 _CONTENT_GUIDELINE = (
     "Extract only meaningful document content. "
@@ -77,6 +80,13 @@ def pdf_bytes_to_markdown_documents(
         timeout = float(os.getenv("CREDBL_LLAMA_PARSE_TIMEOUT", "7200"))
 
     client = LlamaCloud(api_key=api_key)
+    logger.info(
+        "LlamaParse request tier=%s pdf_bytes=%d timeout_s=%s project_id=%s",
+        resolved_tier,
+        len(pdf_bytes),
+        timeout,
+        project_id or "(default)",
+    )
 
     parse_kw: dict = {
         "upload_file": ("document.pdf", pdf_bytes, "application/pdf"),
@@ -96,11 +106,27 @@ def pdf_bytes_to_markdown_documents(
     result = client.parsing.parse(**parse_kw)
 
     if result.markdown is None:
+        logger.error(
+            "LlamaParse returned no markdown job_id=%s status=%s",
+            result.job.id,
+            getattr(result.job, "status", ""),
+        )
         raise RuntimeError(
             f"Llama Cloud parse job {result.job.id} returned no markdown (job status={result.job.status})"
         )
 
     pages = result.markdown.pages
+    logger.info(
+        "LlamaParse done job_id=%s status=%s pages=%d combined_raw_chars=%d",
+        result.job.id,
+        getattr(result.job, "status", ""),
+        len(pages),
+        sum(
+            len(getattr(p, "markdown", "") or "")
+            for p in pages
+            if getattr(p, "markdown", None)
+        ),
+    )
     raw_parts: list[str] = []
     for page in pages:
         md = getattr(page, "markdown", None)

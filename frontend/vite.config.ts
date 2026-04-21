@@ -8,11 +8,11 @@ export default defineConfig({
     // Proxies to FastAPI (match .vscode/launch.json port). Covers /api/* e.g. document-types, ask, upload.
     proxy: {
       "/api": {
-        target: "http://credbl-dev-alb-1658574664.us-east-1.elb.amazonaws.com",
+        target: "http://127.0.0.1:8080",
         changeOrigin: true,
       },
       "/upload": {
-        target: "http://credbl-dev-alb-1658574664.us-east-1.elb.amazonaws.com",
+        target: "http://127.0.0.1:8080",
         changeOrigin: true,
       },
     },
