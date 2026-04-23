@@ -1,8 +1,9 @@
-"""Async PG updates for the SQS worker (sync entrypoint via asyncio.run)."""
+"""Async PG updates for the SQS worker and sync callers (including nested event loops)."""
 
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import logging
 import uuid
 from typing import Optional
@@ -75,13 +76,24 @@ def update_upload_ingestion_sync(
     ingestion_error: str | None = None,
     ingestion_error_code: str | None = None,
 ) -> None:
-    asyncio.run(
-        update_upload_ingestion_async(
-            upload_id=upload_id,
-            org_id=org_id,
-            content_sha256=content_sha256,
-            ingestion_status=ingestion_status,
-            ingestion_error=ingestion_error,
-            ingestion_error_code=ingestion_error_code,
+    """Run async PG update; safe from sync code or from inside an existing event loop."""
+
+    def _run() -> None:
+        asyncio.run(
+            update_upload_ingestion_async(
+                upload_id=upload_id,
+                org_id=org_id,
+                content_sha256=content_sha256,
+                ingestion_status=ingestion_status,
+                ingestion_error=ingestion_error,
+                ingestion_error_code=ingestion_error_code,
+            )
         )
-    )
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        _run()
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(_run).result()

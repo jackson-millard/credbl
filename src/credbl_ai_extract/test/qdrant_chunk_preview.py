@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import List
 
 from llama_index.core import Document
@@ -23,7 +24,9 @@ def build_preview_text_nodes_for_markdown_documents(
     object_id: str,
     document_metadata: NormalizedDocumentMetadata,
     org_id: str = "preview-org",
+    chunk_ingested_at: str | None = None,
 ) -> List[TextNode]:
+    ts = chunk_ingested_at or datetime.now(timezone.utc).isoformat()
     return markdown_documents_to_nodes(
         documents,
         doc_type=doc_type,
@@ -32,4 +35,5 @@ def build_preview_text_nodes_for_markdown_documents(
         object_id=object_id,
         document_metadata=document_metadata,
         org_id=org_id,
+        chunk_ingested_at=ts,
     )
