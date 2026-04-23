@@ -21,8 +21,8 @@ from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
 from llama_index.llms.google_genai import GoogleGenAI
 from llama_index.vector_stores.qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
-from qdrant_client.http import models as qdrant_models
-from qdrant_client.http.exceptions import UnexpectedResponse
+
+from credbl_ai_extract.backend.qdrant_document_chunks import ensure_ingestion_payload_indexes
 
 
 logger = logging.getLogger(__name__)
@@ -92,32 +92,6 @@ def _build_qdrant_client() -> QdrantClient:
     return QdrantClient(**kwargs)
 
 
-def _ensure_org_id_payload_index(client: QdrantClient, collection_name: str) -> None:
-    """
-    Qdrant Cloud (and strict configs) require a keyword payload index on ``org_id`` for filtered
-    vector search. Without it, queries that filter by org return HTTP 400.
-    """
-    try:
-        client.create_payload_index(
-            collection_name=collection_name,
-            field_name="org_id",
-            field_schema=qdrant_models.PayloadSchemaType.KEYWORD,
-        )
-        logger.info(
-            "Created Qdrant payload index on org_id (keyword) for collection %s",
-            collection_name,
-        )
-    except UnexpectedResponse as exc:
-        body = exc.content.decode("utf-8", errors="replace").lower()
-        if exc.status_code in (400, 409) and (
-            "already" in body
-            or "duplicate" in body
-            or "exist" in body and "index" in body
-        ):
-            return
-        raise
-
-
 def _build_embed_model() -> GoogleGenAIEmbedding:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
@@ -151,7 +125,7 @@ def _cached_vector_index() -> VectorStoreIndex:
 
     logger.info("Building RAG vector index (collection=%s, one-time per process).", collection)
     qdrant = _build_qdrant_client()
-    _ensure_org_id_payload_index(qdrant, collection)
+    ensure_ingestion_payload_indexes(qdrant, collection)
     vector_store = QdrantVectorStore(client=qdrant, collection_name=collection)
     embed_model = _build_embed_model()
     return VectorStoreIndex.from_vector_store(vector_store, embed_model=embed_model)

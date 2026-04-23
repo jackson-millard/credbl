@@ -1,0 +1,190 @@
+"""S3 PDF → LlamaParse → Qdrant ingestion (shared by SQS worker and manual reindex CLI)."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
+from llama_index.vector_stores.qdrant import QdrantVectorStore
+
+from credbl_ai_extract.backend.document_types import DocumentType, get_document_type
+from credbl_ai_extract.backend.db.worker_upload_status import update_upload_ingestion_sync
+from credbl_ai_extract.backend.gemini_retry import _is_rate_limit_error
+from credbl_ai_extract.backend.metadata_ingestion import (
+    normalized_document_metadata_from_upload,
+    parse_upload_metadata_from_s3_metadata,
+)
+from credbl_ai_extract.backend.worker_config import WorkerConfig
+from credbl_ai_extract.backend.workerFunctions.markdown_ingester import ingest_markdown_documents_to_qdrant
+from credbl_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
+
+logger = logging.getLogger(__name__)
+
+
+class IngestionTerminalFailure(Exception):
+    """Handled ingestion failure: Postgres row updated; SQS message should be deleted."""
+
+
+def _document_type_from_key_or_metadata(s3_key: str, metadata: Dict[str, str]) -> str:
+    """Pick document type from S3 metadata first, then infer from object key path."""
+    document_type = (metadata.get("document-type") or "").strip()
+    if document_type:
+        return document_type
+    parts = Path(s3_key).parts
+    if len(parts) >= 2:
+        return parts[-2]
+    raise RuntimeError(f"Unable to determine document type for key '{s3_key}'.")
+
+
+def _parse_upload_uuid(metadata: Dict[str, str]) -> Optional[uuid.UUID]:
+    raw = (metadata.get("upload-id") or "").strip()
+    if not raw:
+        return None
+    try:
+        return uuid.UUID(raw)
+    except ValueError:
+        logger.warning("Invalid upload-id in S3 metadata: %s", raw[:80])
+        return None
+
+
+def _classify_ingestion_exception(exc: BaseException) -> tuple[str, str]:
+    if _is_rate_limit_error(exc):
+        return (
+            "rate_limited",
+            "The AI service is temporarily limiting requests. Please try again in a few minutes.",
+        )
+    if isinstance(exc, RuntimeError):
+        return ("parse_error", str(exc)[:4000])
+    if isinstance(exc, ValueError):
+        return ("parse_error", str(exc)[:4000])
+    return ("unknown", str(exc)[:4000])
+
+
+def _persist_ingestion_failure(
+    *,
+    upload_id: Optional[uuid.UUID],
+    org_id: str,
+    content_sha256: Optional[str],
+    error_code: str,
+    message: str,
+) -> None:
+    try:
+        update_upload_ingestion_sync(
+            upload_id=upload_id,
+            org_id=org_id,
+            content_sha256=content_sha256,
+            ingestion_status="failed",
+            ingestion_error=message,
+            ingestion_error_code=error_code,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to persist ingestion failure upload_id=%s org=%s",
+            upload_id,
+            org_id,
+        )
+
+
+def process_s3_object_for_qdrant(
+    s3_client: Any,
+    config: WorkerConfig,
+    embed_model: GoogleGenAIEmbedding,
+    vector_store: QdrantVectorStore,
+    bucket: str,
+    key: str,
+) -> None:
+    """Fetch one S3 PDF, parse to markdown with LlamaParse, chunk/embed/upsert with LlamaIndex + Qdrant."""
+    response = s3_client.get_object(Bucket=bucket, Key=key)
+    metadata = {k.lower(): v for k, v in (response.get("Metadata") or {}).items()}
+    raw_bytes = response["Body"].read()
+    upload_uuid = _parse_upload_uuid(metadata)
+    content_sha256 = (metadata.get("content-sha256") or "").strip() or None
+    org_id = (metadata.get("org-id") or "").strip()
+
+    if upload_uuid is None and not content_sha256:
+        logger.warning(
+            "Missing upload-id and content-sha256 in S3 metadata for s3://%s/%s; "
+            "ingestion status will not be updated in Postgres.",
+            bucket,
+            key,
+        )
+
+    try:
+        doc_type_key = _document_type_from_key_or_metadata(key, metadata)
+        doc_type: DocumentType = get_document_type(doc_type_key)
+        upload_metadata = parse_upload_metadata_from_s3_metadata(metadata)
+
+        if not org_id:
+            raise RuntimeError(
+                f"Missing org-id in S3 metadata for s3://{bucket}/{key} (required for Qdrant scope)."
+            )
+
+        documents = pdf_bytes_to_markdown_documents(
+            raw_bytes,
+            result_type=config.llama_parse_result_type,
+            doc_type=doc_type,
+        )
+
+        logger.debug("LlamaParse documents detail: %s", documents)
+        logger.info(
+            "LlamaParse produced %s document(s) for s3://%s/%s",
+            len(documents),
+            bucket,
+            key,
+        )
+        if not documents:
+            logger.warning("LlamaParse returned no documents for '%s/%s'.", bucket, key)
+            _persist_ingestion_failure(
+                upload_id=upload_uuid,
+                org_id=org_id,
+                content_sha256=content_sha256,
+                error_code="parse_error",
+                message="No document pages were extracted from this PDF.",
+            )
+            raise IngestionTerminalFailure()
+
+        normalized_metadata = normalized_document_metadata_from_upload(
+            upload_metadata,
+            source_file=key,
+        )
+
+        object_id = f"s3://{bucket}/{key}"
+        n = ingest_markdown_documents_to_qdrant(
+            documents,
+            doc_type=doc_type,
+            bucket=bucket,
+            key=key,
+            object_id=object_id,
+            document_metadata=normalized_metadata,
+            org_id=org_id,
+            embed_model=embed_model,
+            vector_store=vector_store,
+        )
+        logger.info("Stored %s chunks for '%s'.", n, object_id)
+
+        update_upload_ingestion_sync(
+            upload_id=upload_uuid,
+            org_id=org_id,
+            content_sha256=content_sha256,
+            ingestion_status="completed",
+            ingestion_error=None,
+            ingestion_error_code=None,
+        )
+    except IngestionTerminalFailure:
+        raise
+    except Exception as e:
+        code, msg = _classify_ingestion_exception(e)
+        can_persist = bool(org_id and (upload_uuid is not None or content_sha256))
+        if can_persist:
+            _persist_ingestion_failure(
+                upload_id=upload_uuid,
+                org_id=org_id,
+                content_sha256=content_sha256,
+                error_code=code,
+                message=msg,
+            )
+            raise IngestionTerminalFailure() from e
+        raise

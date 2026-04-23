@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import datetime, timezone
 from typing import List
 
 from llama_index.core import Document, StorageContext, VectorStoreIndex
@@ -39,6 +40,7 @@ def markdown_documents_to_nodes(
     object_id: str,
     document_metadata: NormalizedDocumentMetadata,
     org_id: str,
+    chunk_ingested_at: str,
 ) -> List[BaseNode]:
     """Split markdown with LlamaIndex ``HierarchicalNodeParser`` (leaf nodes only), attach OM metadata."""
     
@@ -82,6 +84,7 @@ def markdown_documents_to_nodes(
                 "section_hierarchy": section_title,
                 "table_summary": node.metadata.get("table_summary"), # Vital for RAG
                 "is_table": "table_summary" in node.metadata,
+                "chunk_ingested_at": chunk_ingested_at,
             }
             if len(node.text) > doc_type.chunk_size and not meta["is_table"]:
                 # Use a simple splitter for the overflow
@@ -121,6 +124,7 @@ def ingest_markdown_documents_to_qdrant(
     )
 
     def _ingest_once() -> int:
+        chunk_ingested_at = datetime.now(timezone.utc).isoformat()
         nodes = markdown_documents_to_nodes(
             documents,
             doc_type=doc_type,
@@ -129,6 +133,7 @@ def ingest_markdown_documents_to_qdrant(
             object_id=object_id,
             document_metadata=document_metadata,
             org_id=org_id,
+            chunk_ingested_at=chunk_ingested_at,
         )
         storage_context = StorageContext.from_defaults(vector_store=vector_store)
         logger.info(
