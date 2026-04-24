@@ -3,11 +3,26 @@
 from __future__ import annotations
 
 import logging
+import os
+from typing import Any, Dict
+
 from qdrant_client import QdrantClient
 from qdrant_client.http import models as qdrant_models
 from qdrant_client.http.exceptions import UnexpectedResponse
 
 logger = logging.getLogger(__name__)
+
+
+def qdrant_client_from_env() -> QdrantClient:
+    """Build a Qdrant client from ``CREDBL_VECTORDB_URL`` and optional ``QDRANT_API_KEY``."""
+    url = os.getenv("CREDBL_VECTORDB_URL", "http://localhost:6333").strip()
+    if not url:
+        raise RuntimeError("Missing CREDBL_VECTORDB_URL.")
+    api_key = os.getenv("QDRANT_API_KEY", "").strip() or None
+    kwargs: Dict[str, Any] = {"url": url}
+    if api_key:
+        kwargs["api_key"] = api_key
+    return QdrantClient(**kwargs)
 
 
 def _ensure_keyword_payload_index(

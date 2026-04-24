@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import io
+import os
 import uuid
 from pathlib import Path
 from datetime import datetime, timezone
@@ -200,14 +201,15 @@ async def delete_upload(
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
-    logger.debug("delete_upload org=%s user=%s", org_id, user_id)
+    logger.debug("delete_upload org=%s user=%s upload_id=%s", org_id, user_id, upload_id)
     result = await session.execute(
-        delete(TenantUpload).where(
+        select(TenantUpload).where(
             TenantUpload.id == upload_id,
             TenantUpload.org_id == org_id,
         )
     )
-    if (result.rowcount or 0) == 0:
+    row = result.scalar_one_or_none()
+    if row is None:
         logger.info(
             "delete_upload not_found org=%s user=%s upload_id=%s",
             org_id,
@@ -215,12 +217,60 @@ async def delete_upload(
             upload_id,
         )
         raise HTTPException(status_code=404, detail="Upload not found.")
+
+    try:
+        from credbl_ai_extract.backend.upload_cascade_delete import delete_upload_vectors_and_s3
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Vector delete dependencies are not installed. Install with: pip install -e '.[worker]'",
+        ) from exc
+
+    collection = os.getenv("CREDBL_VECTORDB_COLLECTION", "credbl_doc_chunks").strip()
+    if not collection:
+        raise HTTPException(status_code=503, detail="Missing CREDBL_VECTORDB_COLLECTION.")
+
+    bucket = s3_bucket_from_env()
+    try:
+        await asyncio.to_thread(
+            delete_upload_vectors_and_s3,
+            bucket=bucket,
+            vector_collection=collection,
+            org_id=org_id,
+            s3_key=row.s3_key,
+        )
+    except ClientError as e:
+        logger.error(
+            "delete_upload s3_client_error org=%s upload_id=%s error=%s",
+            org_id,
+            upload_id,
+            e,
+        )
+        raise HTTPException(status_code=502, detail=str(e)) from e
+    except Exception as e:
+        logger.exception(
+            "delete_upload cascade_failed org=%s user=%s upload_id=%s",
+            org_id,
+            user_id,
+            upload_id,
+        )
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not remove stored vectors or file: {e!s}"[:2000],
+        ) from e
+
+    await session.execute(
+        delete(TenantUpload).where(
+            TenantUpload.id == upload_id,
+            TenantUpload.org_id == org_id,
+        )
+    )
     logger.info(
-        "delete_upload org=%s user=%s upload_id=%s rows=%s",
+        "delete_upload ok org=%s user=%s upload_id=%s s3_key=%s",
         org_id,
         user_id,
         upload_id,
-        result.rowcount,
+        row.s3_key,
     )
 
 @app.post("/api/ask", response_model=AskResponse)
