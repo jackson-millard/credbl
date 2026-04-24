@@ -20,9 +20,10 @@ from llama_index.core.vector_stores import FilterOperator, MetadataFilter, Metad
 from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
 from llama_index.llms.google_genai import GoogleGenAI
 from llama_index.vector_stores.qdrant import QdrantVectorStore
-from qdrant_client import QdrantClient
-
-from credbl_ai_extract.backend.qdrant_document_chunks import ensure_ingestion_payload_indexes
+from credbl_ai_extract.backend.qdrant_document_chunks import (
+    ensure_ingestion_payload_indexes,
+    qdrant_client_from_env,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -81,17 +82,6 @@ def _env_int(name: str, default: int) -> int:
     return int(raw.strip())
 
 
-def _build_qdrant_client() -> QdrantClient:
-    url = os.getenv("CREDBL_VECTORDB_URL", "http://localhost:6333").strip()
-    if not url:
-        raise RuntimeError("Missing CREDBL_VECTORDB_URL.")
-    api_key = os.getenv("QDRANT_API_KEY", "").strip() or None
-    kwargs: Dict[str, Any] = {"url": url}
-    if api_key:
-        kwargs["api_key"] = api_key
-    return QdrantClient(**kwargs)
-
-
 def _build_embed_model() -> GoogleGenAIEmbedding:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
@@ -124,7 +114,7 @@ def _cached_vector_index() -> VectorStoreIndex:
         raise RuntimeError("Missing CREDBL_VECTORDB_COLLECTION.")
 
     logger.info("Building RAG vector index (collection=%s, one-time per process).", collection)
-    qdrant = _build_qdrant_client()
+    qdrant = qdrant_client_from_env()
     ensure_ingestion_payload_indexes(qdrant, collection)
     vector_store = QdrantVectorStore(client=qdrant, collection_name=collection)
     embed_model = _build_embed_model()
