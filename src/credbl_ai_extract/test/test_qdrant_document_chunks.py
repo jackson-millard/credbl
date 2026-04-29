@@ -7,7 +7,11 @@ from qdrant_client.http import models as qdrant_models
 
 pytest.importorskip("qdrant_client")
 
-from credbl_ai_extract.backend.qdrant_document_chunks import delete_chunks_for_s3_object
+from credbl_ai_extract.backend.qdrant_document_chunks import (
+    delete_chunks_for_s3_object,
+    ensure_ingestion_payload_indexes,
+    list_properties_for_org,
+)
 
 
 def test_delete_chunks_for_s3_object_uses_org_and_object_filter() -> None:
@@ -34,3 +38,27 @@ def test_delete_chunks_for_s3_object_uses_org_and_object_filter() -> None:
     assert org_cond.match.value == "org_1"
     assert obj_cond.key == "object_id"
     assert obj_cond.match.value == "s3://bucket/path/to/file.pdf"
+
+
+def test_ensure_ingestion_payload_indexes_creates_property_indexes() -> None:
+    client = MagicMock()
+
+    ensure_ingestion_payload_indexes(client, "my_collection")
+
+    created_fields = [call.kwargs["field_name"] for call in client.create_payload_index.call_args_list]
+    assert created_fields == ["org_id", "object_id", "property_id", "property_address"]
+
+
+def test_list_properties_for_org_dedupes_by_property_id() -> None:
+    client = MagicMock()
+    point1 = MagicMock(payload={"property_id": "prop_1", "property_address": "1551 busse rd"})
+    point2 = MagicMock(payload={"property_id": "prop_1", "property_address": "1551 busse rd"})
+    point3 = MagicMock(payload={"property_id": "prop_2", "property_address": "7600 n barrington rd"})
+    client.scroll.side_effect = [([point1, point2], "next"), ([point3], None)]
+
+    rows = list_properties_for_org(client, "my_collection", org_id="org_1", page_limit=2)
+
+    assert rows == [
+        {"property_id": "prop_1", "property_address": "1551 busse rd"},
+        {"property_id": "prop_2", "property_address": "7600 n barrington rd"},
+    ]
