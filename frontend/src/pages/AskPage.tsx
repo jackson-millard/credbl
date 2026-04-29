@@ -1,6 +1,7 @@
 import { useAuth } from "@clerk/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import { apiHeaders, apiUrl } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
@@ -18,6 +19,11 @@ type AskResponse = {
   answer?: string;
   sources?: SourceChunk[];
   pending_ingestion?: boolean;
+};
+
+type PropertyOption = {
+  property_id?: string | null;
+  property_address: string;
 };
 
 type ChatMessage =
@@ -100,15 +106,29 @@ function SourcesBlock({
         </button>
       </div>
       <div id={`sources-panel-${messageId}`} className="sources-panel" hidden={!open}>
-        {sources.map((s, i) => (
-          <div key={i} className="chunk">
-            <div className="meta">
-              Chunk {i + 1} ·{" "}
-              {s.score != null ? `score: ${Number(s.score).toFixed(4)}` : "score: —"}
+        {sources.map((s, i) => {
+          const propertyAddress =
+            typeof s.metadata?.property_address === "string"
+              ? s.metadata.property_address.trim()
+              : "";
+          const propertyId =
+            typeof s.metadata?.property_id === "string" ? s.metadata.property_id.trim() : "";
+          const propertyLabel = propertyAddress || propertyId;
+          return (
+            <div key={i} className="chunk">
+              <div className="meta">
+                Chunk {i + 1} ·{" "}
+                {s.score != null ? `score: ${Number(s.score).toFixed(4)}` : "score: —"}
+                {propertyLabel ? ` · property: ${propertyLabel}` : ""}
+              </div>
+              <div className="chunk-markdown">
+                <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
+                  {s.text ?? ""}
+                </ReactMarkdown>
+              </div>
             </div>
-            <div>{s.text ?? ""}</div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );
@@ -124,6 +144,9 @@ export default function AskPage() {
   const [conversationId, setConversationId] = useState(getOrCreateConversationId);
   const [sourcesOpenById, setSourcesOpenById] = useState<Record<string, boolean>>({});
   const [pendingIngestion, setPendingIngestion] = useState(false);
+  const [properties, setProperties] = useState<PropertyOption[]>([]);
+  const [selectedPropertyId, setSelectedPropertyId] = useState("");
+  const [selectedPropertyAddress, setSelectedPropertyAddress] = useState("");
 
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -137,6 +160,30 @@ export default function AskPage() {
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, loading]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadProperties = async () => {
+      try {
+        const auth = await apiHeaders(getToken, orgId);
+        const res = await fetch(apiUrl("/api/properties"), { headers: { ...auth } });
+        const data = (await res.json().catch(() => [])) as unknown;
+        if (!res.ok || !Array.isArray(data) || cancelled) return;
+        const options = data.filter((d): d is PropertyOption => {
+          if (!d || typeof d !== "object") return false;
+          const o = d as Record<string, unknown>;
+          return typeof o.property_address === "string" && o.property_address.trim().length > 0;
+        });
+        setProperties(options);
+      } catch {
+        if (!cancelled) setProperties([]);
+      }
+    };
+    void loadProperties();
+    return () => {
+      cancelled = true;
+    };
+  }, [getToken, orgId]);
 
   const submitPrompt = useCallback(async () => {
     const trimmed = prompt.trim();
@@ -176,6 +223,8 @@ export default function AskPage() {
         body: JSON.stringify({
           prompt: trimmed,
           conversation_id: conversationId,
+          ...(selectedPropertyId ? { property_id: selectedPropertyId } : {}),
+          ...(selectedPropertyAddress ? { property_address: selectedPropertyAddress } : {}),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as AskResponse & {
@@ -219,7 +268,7 @@ export default function AskPage() {
     } finally {
       setLoading(false);
     }
-  }, [conversationId, prompt, getToken, orgId]);
+  }, [conversationId, prompt, getToken, orgId, selectedPropertyAddress, selectedPropertyId]);
 
   const clearChat = useCallback(async () => {
     const idToClear = conversationId;
@@ -328,6 +377,42 @@ export default function AskPage() {
       </div>
 
       <div className="ask-composer">
+        {properties.length > 0 ? (
+          <>
+            <label htmlFor="propertyScope">Property scope (optional)</label>
+            <select
+              id="propertyScope"
+              value={selectedPropertyId || selectedPropertyAddress}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (!value) {
+                  setSelectedPropertyId("");
+                  setSelectedPropertyAddress("");
+                  return;
+                }
+                const selected = properties.find(
+                  (p) => (p.property_id && p.property_id === value) || p.property_address === value,
+                );
+                setSelectedPropertyId(selected?.property_id?.trim() || "");
+                setSelectedPropertyAddress(selected?.property_address?.trim() || "");
+              }}
+              disabled={loading}
+            >
+              <option value="">All properties</option>
+              {properties.map((p) => {
+                const value = p.property_id?.trim() || p.property_address;
+                const label = p.property_id
+                  ? `${p.property_address} (${p.property_id})`
+                  : p.property_address;
+                return (
+                  <option key={`${value}-${p.property_address}`} value={value}>
+                    {label}
+                  </option>
+                );
+              })}
+            </select>
+          </>
+        ) : null}
         <label htmlFor="prompt">Your question</label>
         <textarea
           id="prompt"

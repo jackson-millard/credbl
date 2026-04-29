@@ -54,6 +54,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 class AskRequest(BaseModel):
     prompt: str = Field(..., min_length=1, max_length=16000)
     conversation_id: str = Field(..., min_length=1, max_length=200)
+    property_id: str | None = Field(default=None, min_length=1, max_length=200)
+    property_address: str | None = Field(default=None, min_length=3, max_length=300)
 
 
 class SourceChunk(BaseModel):
@@ -67,6 +69,11 @@ class AskResponse(BaseModel):
     sources: list[SourceChunk]
     conversation_id: str
     pending_ingestion: bool = False
+
+
+class PropertyOptionItem(BaseModel):
+    property_id: str | None = None
+    property_address: str
 
 class DocumentTypeItem(BaseModel):
     key: str
@@ -161,6 +168,47 @@ def health() -> dict[str, str]:
 def api_document_types() -> list[DocumentTypeItem]:
     return [
         DocumentTypeItem(key=t.key, label=t.label) for t in list_document_types()
+    ]
+
+
+@app.get("/api/properties", response_model=list[PropertyOptionItem])
+async def api_properties(
+    org_id: Annotated[str, Depends(get_org_id)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
+) -> list[PropertyOptionItem]:
+    try:
+        from credbl_ai_extract.backend.qdrant_document_chunks import (
+            list_properties_for_org,
+            qdrant_client_from_env,
+        )
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Qdrant dependencies are not installed. Install with: pip install -e '.[worker]'",
+        ) from exc
+
+    collection = os.getenv("CREDBL_VECTORDB_COLLECTION", "credbl_doc_chunks").strip()
+    if not collection:
+        raise HTTPException(status_code=503, detail="Missing CREDBL_VECTORDB_COLLECTION.")
+
+    def _read_properties() -> list[dict[str, str]]:
+        client = qdrant_client_from_env()
+        return list_properties_for_org(client, collection_name=collection, org_id=org_id)
+
+    try:
+        rows = await asyncio.to_thread(_read_properties)
+    except Exception as exc:  # pragma: no cover
+        logger.exception("api_properties failed org=%s", org_id)
+        raise HTTPException(status_code=500, detail="Could not load properties.") from exc
+
+    logger.info("api_properties org=%s user=%s count=%d", org_id, user_id, len(rows))
+    return [
+        PropertyOptionItem(
+            property_id=(r.get("property_id") or None),
+            property_address=str(r.get("property_address") or ""),
+        )
+        for r in rows
+        if str(r.get("property_address") or "").strip()
     ]
 
 
@@ -328,6 +376,8 @@ async def api_ask(
             body.prompt,
             org_id,
             history,
+            property_id=body.property_id,
+            property_address=body.property_address,
         )
     except RuntimeError as exc:
         logger.warning(

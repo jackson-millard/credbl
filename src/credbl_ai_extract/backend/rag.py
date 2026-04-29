@@ -7,7 +7,7 @@ import hashlib
 import logging
 import os
 from functools import lru_cache
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from llama_index.core import PromptTemplate, VectorStoreIndex
@@ -21,6 +21,7 @@ from credbl_ai_extract.backend.qdrant_document_chunks import (
     ensure_ingestion_payload_indexes,
     qdrant_client_from_env,
 )
+from credbl_ai_extract.backend.metadata_ingestion import normalize_property_address
 
 
 logger = logging.getLogger(__name__)
@@ -71,6 +72,9 @@ def answer_from_qdrant(
     prompt: str,
     org_id: str,
     history: List[BaseMessage],
+    *,
+    property_id: str | None = None,
+    property_address: str | None = None,
 ) -> Dict[str, Any]:
     """
     Retrieve context from Qdrant via LlamaIndex, then answer with Gemini using only that context.
@@ -78,7 +82,14 @@ def answer_from_qdrant(
     """
     token = rag_org_id.set(org_id)
     try:
-        return _run_query_with_history({"prompt": prompt.strip(), "history": history})
+        return _run_query_with_history(
+            {
+                "prompt": prompt.strip(),
+                "history": history,
+                "property_id": (property_id or "").strip() or None,
+                "property_address": (property_address or "").strip() or None,
+            }
+        )
     finally:
         rag_org_id.reset(token)
 
@@ -117,12 +128,34 @@ def _build_chat_llm() -> GoogleGenAI:
     return GoogleGenAI(**kwargs)
 
 
-def _metadata_filters_for_org(org_id: str) -> MetadataFilters:
-    return MetadataFilters(
-        filters=[
-            MetadataFilter(key="org_id", operator=FilterOperator.EQ, value=org_id),
-        ]
+def _metadata_filters_for_scope(
+    org_id: str,
+    *,
+    property_id: str | None = None,
+    property_address: str | None = None,
+) -> MetadataFilters:
+    filters: List[MetadataFilter] = [
+        MetadataFilter(key="org_id", operator=FilterOperator.EQ, value=org_id),
+    ]
+    if property_id:
+        filters.append(MetadataFilter(key="property_id", operator=FilterOperator.EQ, value=property_id))
+    elif property_address:
+        filters.append(
+            MetadataFilter(
+                key="property_address",
+                operator=FilterOperator.EQ,
+                value=normalize_property_address(property_address),
+            )
+        )
+    built = MetadataFilters(filters=filters)
+    logger.info(
+        "RAG metadata filters built org=%s property_id=%s property_address=%s filter_keys=%s",
+        org_id,
+        property_id or "-",
+        property_address or "-",
+        [f.key for f in built.filters],
     )
+    return built
 
 
 @lru_cache(maxsize=1)
@@ -139,15 +172,28 @@ def _cached_vector_index() -> VectorStoreIndex:
     return VectorStoreIndex.from_vector_store(vector_store, embed_model=embed_model)
 
 
-@lru_cache(maxsize=128)
-def _cached_retriever(org_id: str) -> VectorIndexRetriever:
-    logger.info("Building VectorIndexRetriever for org_id=%s", org_id)
+@lru_cache(maxsize=256)
+def _cached_retriever(
+    org_id: str,
+    property_id: str = "",
+    property_address: str = "",
+) -> VectorIndexRetriever:
+    logger.info(
+        "Building VectorIndexRetriever for org_id=%s property_id=%s property_address=%s",
+        org_id,
+        property_id or "-",
+        property_address or "-",
+    )
     index = _cached_vector_index()
     top_k = _env_int("CREDBL_RAG_TOP_K", 5)
     return VectorIndexRetriever(
         index=index,
         similarity_top_k=top_k,
-        filters=_metadata_filters_for_org(org_id),
+        filters=_metadata_filters_for_scope(
+            org_id,
+            property_id=property_id or None,
+            property_address=property_address or None,
+        ),
     )
 
 
@@ -231,14 +277,69 @@ def _build_retrieval_queries(prompt: str, chat_history: List[BaseMessage]) -> Li
     return queries
 
 
+def _resolve_property_scope(
+    prompt: str,
+    chat_history: List[BaseMessage],
+    explicit_property_id: str | None,
+    explicit_property_address: str | None,
+) -> Tuple[str | None, str | None]:
+    _ = (prompt, chat_history)
+    if explicit_property_id:
+        resolved = explicit_property_id.strip()
+        logger.info("RAG property scope resolved source=explicit_property_id value=%s", resolved or "-")
+        return resolved, None
+    if explicit_property_address:
+        resolved = normalize_property_address(explicit_property_address)
+        logger.info(
+            "RAG property scope resolved source=explicit_property_address value=%s",
+            resolved or "-",
+        )
+        return None, resolved
+    logger.info("RAG property scope resolved source=none value=-")
+    return None, None
+
+
 def _node_text(node_with_score: Any) -> str:
     node = getattr(node_with_score, "node", None)
     if node is None:
         return ""
     getter = getattr(node, "get_content", None)
-    if callable(getter):
-        return str(getter() or "")
-    return str(getattr(node, "text", "") or "")
+    base_text = str(getter() or "") if callable(getter) else str(getattr(node, "text", "") or "")
+    metadata = getattr(node, "metadata", None) or {}
+    if not bool(metadata.get("is_table")):
+        return base_text
+
+    summary = str(metadata.get("table_summary") or "").strip()
+    table_df = metadata.get("table_df")
+    table_df_text = str(table_df).strip() if table_df is not None else ""
+    fallback_data_text = ""
+    if not table_df_text and base_text.strip():
+        base_compact = " ".join(base_text.split())
+        summary_compact = " ".join(summary.split())
+        if base_compact and base_compact != summary_compact:
+            fallback_data_text = base_text.strip()
+
+    parts: List[str] = []
+    base_stripped = base_text.strip()
+    if base_stripped and not fallback_data_text:
+        parts.append(base_stripped)
+    if summary and summary not in base_stripped:
+        parts.append(f"Table summary:\n{summary}")
+    if table_df_text:
+        parts.append(f"Table data:\n{table_df_text}")
+    elif fallback_data_text:
+        parts.append(f"Table data:\n{fallback_data_text}")
+    return "\n\n".join(parts)
+
+
+def _table_text_fallback_used(node_with_score: Any) -> bool:
+    metadata = _node_metadata(node_with_score)
+    if not bool(metadata.get("is_table")):
+        return False
+    if metadata.get("table_df") is not None and str(metadata.get("table_df")).strip():
+        return False
+    text = _node_text(node_with_score).strip()
+    return "Table data:\n" in text
 
 
 def _node_metadata(node_with_score: Any) -> Dict[str, Any]:
@@ -250,9 +351,7 @@ def _node_metadata(node_with_score: Any) -> Dict[str, Any]:
 def _filter_nodes(nodes: List[Any]) -> List[Any]:
     cutoff = float(os.getenv("CREDBL_RAG_SIMILARITY_CUTOFF", "0.65"))
     dedupe = _env_bool("CREDBL_RAG_DEDUPE", default=True)
-    max_per_object_id = _env_int("CREDBL_RAG_MAX_PER_OBJECT_ID", 3)
     max_chunks = _env_int("CREDBL_RAG_MAX_CONTEXT_CHUNKS", _env_int("CREDBL_RAG_TOP_K", 5))
-    object_counts: Dict[str, int] = {}
     seen: set[str] = set()
     filtered: List[Any] = []
 
@@ -263,13 +362,6 @@ def _filter_nodes(nodes: List[Any]) -> List[Any]:
         text = _node_text(node_with_score).strip()
         if not text:
             continue
-        metadata = _node_metadata(node_with_score)
-        object_id = str(metadata.get("object_id") or "")
-        if max_per_object_id > 0 and object_id:
-            seen_count = object_counts.get(object_id, 0)
-            if seen_count >= max_per_object_id:
-                continue
-            object_counts[object_id] = seen_count + 1
         if dedupe:
             sig = hashlib.sha1(" ".join(text.split()).encode("utf-8")).hexdigest()
             if sig in seen:
@@ -281,10 +373,27 @@ def _filter_nodes(nodes: List[Any]) -> List[Any]:
     return filtered
 
 
-def _retrieve_nodes_for_queries(org_id: str, retrieval_queries: List[str]) -> List[Any]:
-    retriever = _cached_retriever(org_id)
+def _retrieve_nodes_for_queries(
+    org_id: str,
+    retrieval_queries: List[str],
+    *,
+    property_id: str | None = None,
+    property_address: str | None = None,
+) -> List[Any]:
+    retriever = _cached_retriever(
+        org_id,
+        property_id=property_id or "",
+        property_address=property_address or "",
+    )
     retrieved: List[Any] = []
     for query in retrieval_queries:
+        logger.info(
+            "RAG retrieval dispatch org=%s property_id=%s property_address=%s query=%r",
+            org_id,
+            property_id or "-",
+            property_address or "-",
+            query,
+        )
         try:
             retrieved.extend(retriever.retrieve(query))
         except Exception:  # pragma: no cover
@@ -304,6 +413,21 @@ def _format_context_from_nodes(nodes: List[Any]) -> str:
             header_parts.append(str(title))
         if object_id:
             header_parts.append(f"object_id={object_id}")
+        for key in (
+            "property_address",
+            "city",
+            "state",
+            "zip",
+            "market",
+            "submarket",
+            "owner",
+        ):
+            value = metadata.get(key)
+            if value is None:
+                continue
+            value_str = str(value).strip()
+            if value_str:
+                header_parts.append(f"{key}={value_str}")
         lines.append(" | ".join(header_parts))
         lines.append(text)
         lines.append("")
@@ -323,15 +447,28 @@ def _run_query_with_history(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     retrieval_queries = _build_retrieval_queries(prompt, chat_history)
     answer_query_text = _build_query_with_history(prompt, chat_history)
+    scope_property_id, scope_property_address = _resolve_property_scope(
+        prompt,
+        chat_history,
+        str(payload.get("property_id") or "").strip() or None,
+        str(payload.get("property_address") or "").strip() or None,
+    )
 
     logger.info(
-        "RAG query start org=%s prompt_chars=%d retrieval_queries=%d history_turns_cap=%d",
+        "RAG query start org=%s prompt_chars=%d retrieval_queries=%d history_turns_cap=%d property_id=%s property_address=%s",
         oid,
         len(prompt),
         len(retrieval_queries),
         min(len(chat_history or []), MAX_HISTORY_TURNS),
+        scope_property_id or "-",
+        scope_property_address or "-",
     )
-    nodes = _retrieve_nodes_for_queries(oid, retrieval_queries)
+    nodes = _retrieve_nodes_for_queries(
+        oid,
+        retrieval_queries,
+        property_id=scope_property_id,
+        property_address=scope_property_address,
+    )
 
     sources: List[Dict[str, Any]] = []
     for ns in nodes:
@@ -342,6 +479,25 @@ def _run_query_with_history(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "metadata": _node_metadata(ns),
             }
         )
+    # Log concise source scope summary for retrieval debugging.
+    source_scope_summary = [
+        {
+            "property_id": str(s.get("metadata", {}).get("property_id") or "-"),
+            "property_address": str(s.get("metadata", {}).get("property_address") or "-"),
+            "object_id": str(s.get("metadata", {}).get("object_id") or "-"),
+            "is_table": bool(s.get("metadata", {}).get("is_table")),
+            "has_table_df": bool(s.get("metadata", {}).get("table_df")),
+            "used_table_text_fallback": _table_text_fallback_used(ns),
+        }
+        for s, ns in zip(sources[:5], nodes[:5])
+    ]
+    logger.info(
+        "RAG retrieved source scope org=%s requested_property_id=%s requested_property_address=%s sample=%s",
+        oid,
+        scope_property_id or "-",
+        scope_property_address or "-",
+        source_scope_summary,
+    )
     if not nodes:
         logger.info("RAG query has zero source nodes org=%s after filtering", oid)
         return {"answer": EMPTY_CONTEXT_ANSWER, "sources": []}
