@@ -66,6 +66,7 @@ class AskResponse(BaseModel):
     answer: str
     sources: list[SourceChunk]
     conversation_id: str
+    pending_ingestion: bool = False
 
 class DocumentTypeItem(BaseModel):
     key: str
@@ -311,6 +312,15 @@ async def api_ask(
     except Exception as exc:
         logger.warning("Resetting invalid chat session messages org=%s id=%s", org_id, body.conversation_id)
         history = []
+    pending_uploads_result = await session.execute(
+        select(TenantUpload.id)
+        .where(
+            TenantUpload.org_id == org_id,
+            TenantUpload.ingestion_status == "pending",
+        )
+        .limit(1)
+    )
+    pending_ingestion = pending_uploads_result.scalar_one_or_none() is not None
 
     try:
         raw = await asyncio.to_thread(
@@ -355,17 +365,19 @@ async def api_ask(
     )
 
     logger.info(
-        "api_ask completed org=%s user=%s conversation_id=%s sources=%d answer_chars=%d",
+        "api_ask completed org=%s user=%s conversation_id=%s sources=%d answer_chars=%d pending_ingestion=%s",
         org_id,
         user_id,
         body.conversation_id,
         len(sources),
         len(answer),
+        pending_ingestion,
     )
     return AskResponse(
         answer=answer,
         sources=sources,
         conversation_id=body.conversation_id,
+        pending_ingestion=pending_ingestion,
     )
 
 

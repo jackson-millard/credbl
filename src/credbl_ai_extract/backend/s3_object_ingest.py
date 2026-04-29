@@ -17,6 +17,7 @@ from credbl_ai_extract.backend.metadata_ingestion import (
     normalized_document_metadata_from_upload,
     parse_upload_metadata_from_s3_metadata,
 )
+from credbl_ai_extract.backend.qdrant_document_chunks import delete_chunks_for_s3_object, qdrant_client_from_env
 from credbl_ai_extract.backend.worker_config import WorkerConfig
 from credbl_ai_extract.backend.workerFunctions.markdown_ingester import ingest_markdown_documents_to_qdrant
 from credbl_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
@@ -72,7 +73,7 @@ def _persist_ingestion_failure(
     message: str,
 ) -> None:
     try:
-        update_upload_ingestion_sync(
+        updated = update_upload_ingestion_sync(
             upload_id=upload_id,
             org_id=org_id,
             content_sha256=content_sha256,
@@ -80,12 +81,40 @@ def _persist_ingestion_failure(
             ingestion_error=message,
             ingestion_error_code=error_code,
         )
+        logger.info(
+            "ingestion_status_transition pending_to_failed org=%s upload_id=%s updated=%s error_code=%s",
+            org_id,
+            upload_id,
+            updated,
+            error_code,
+        )
     except Exception:
         logger.exception(
             "Failed to persist ingestion failure upload_id=%s org=%s",
             upload_id,
             org_id,
         )
+
+
+def _cleanup_partial_vectors(*, config: WorkerConfig, org_id: str, bucket: str, key: str) -> None:
+    object_id = f"s3://{bucket}/{key}"
+    logger.warning(
+        "Attempting vector cleanup after ingestion failure org=%s object_id=%s",
+        org_id,
+        object_id,
+    )
+    qdrant = qdrant_client_from_env()
+    delete_chunks_for_s3_object(
+        qdrant,
+        config.vector_db_collection,
+        org_id=org_id,
+        object_id=object_id,
+    )
+    logger.info(
+        "Vector cleanup after ingestion failure succeeded org=%s object_id=%s",
+        org_id,
+        object_id,
+    )
 
 
 def process_s3_object_for_qdrant(
@@ -112,6 +141,7 @@ def process_s3_object_for_qdrant(
             key,
         )
 
+    upsert_attempted = False
     try:
         doc_type_key = _document_type_from_key_or_metadata(key, metadata)
         doc_type: DocumentType = get_document_type(doc_type_key)
@@ -152,6 +182,7 @@ def process_s3_object_for_qdrant(
         )
 
         object_id = f"s3://{bucket}/{key}"
+        upsert_attempted = True
         n = ingest_markdown_documents_to_qdrant(
             documents,
             doc_type=doc_type,
@@ -165,7 +196,7 @@ def process_s3_object_for_qdrant(
         )
         logger.info("Stored %s chunks for '%s'.", n, object_id)
 
-        update_upload_ingestion_sync(
+        updated = update_upload_ingestion_sync(
             upload_id=upload_uuid,
             org_id=org_id,
             content_sha256=content_sha256,
@@ -173,10 +204,27 @@ def process_s3_object_for_qdrant(
             ingestion_error=None,
             ingestion_error_code=None,
         )
+        logger.info(
+            "ingestion_status_transition pending_to_completed org=%s upload_id=%s updated=%s chunks=%s",
+            org_id,
+            upload_uuid,
+            updated,
+            n,
+        )
     except IngestionTerminalFailure:
         raise
     except Exception as e:
         code, msg = _classify_ingestion_exception(e)
+        if upsert_attempted and org_id:
+            try:
+                _cleanup_partial_vectors(config=config, org_id=org_id, bucket=bucket, key=key)
+            except Exception:
+                logger.exception(
+                    "Vector cleanup failed after ingestion error org=%s bucket=%s key=%s",
+                    org_id,
+                    bucket,
+                    key,
+                )
         can_persist = bool(org_id and (upload_uuid is not None or content_sha256))
         if can_persist:
             _persist_ingestion_failure(

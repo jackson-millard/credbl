@@ -17,6 +17,7 @@ type SourceChunk = {
 type AskResponse = {
   answer?: string;
   sources?: SourceChunk[];
+  pending_ingestion?: boolean;
 };
 
 type ChatMessage =
@@ -122,6 +123,7 @@ export default function AskPage() {
   const [loading, setLoading] = useState(false);
   const [conversationId, setConversationId] = useState(getOrCreateConversationId);
   const [sourcesOpenById, setSourcesOpenById] = useState<Record<string, boolean>>({});
+  const [pendingIngestion, setPendingIngestion] = useState(false);
 
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -196,6 +198,7 @@ export default function AskPage() {
         };
         return next;
       });
+      setPendingIngestion(data.pending_ingestion === true);
       setStatus("Done.");
     } catch (e) {
       const errText = e instanceof Error ? e.message : String(e);
@@ -240,6 +243,7 @@ export default function AskPage() {
     setSourcesOpenById({});
     setStatus("");
     setStatusError(false);
+    setPendingIngestion(false);
   }, [conversationId, getToken, orgId]);
 
   return (
@@ -258,6 +262,12 @@ export default function AskPage() {
           uploaded documents. LLM is not given web search or browsing tools—only the retrieved
           chunks and your prompt.
         </p>
+        {pendingIngestion ? (
+          <p className="muted" role="status" aria-live="polite">
+            Some uploads are still indexing. Chat results only include completed documents, so
+            newly uploaded files may not be searchable yet.
+          </p>
+        ) : null}
       </div>
 
       <div className="ask-chat-log">

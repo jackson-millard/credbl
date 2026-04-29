@@ -24,7 +24,7 @@ async def update_upload_ingestion_async(
     ingestion_status: str,
     ingestion_error: str | None = None,
     ingestion_error_code: str | None = None,
-) -> None:
+) -> bool:
     """Set ingestion status for one upload row (by id, or resolve id from org + sha)."""
     url = database_url_async()
     engine = create_async_engine(url, pool_pre_ping=True)
@@ -48,9 +48,9 @@ async def update_upload_ingestion_async(
                 upload_id,
                 (content_sha256 or "")[:12] if content_sha256 else "",
             )
-            return
+            return False
         async with engine.begin() as conn:
-            await conn.execute(
+            result = await conn.execute(
                 text(
                     "UPDATE uploads SET ingestion_status = :st, "
                     "ingestion_error = :err, ingestion_error_code = :ecode "
@@ -63,6 +63,21 @@ async def update_upload_ingestion_async(
                     "id": uid,
                 },
             )
+            if result.rowcount == 0:
+                logger.warning(
+                    "update_upload_ingestion_zero_rows org=%s upload_id=%s status=%s",
+                    org_id,
+                    uid,
+                    ingestion_status,
+                )
+                return False
+            logger.info(
+                "update_upload_ingestion_ok org=%s upload_id=%s status=%s",
+                org_id,
+                uid,
+                ingestion_status,
+            )
+            return True
     finally:
         await engine.dispose()
 
@@ -75,11 +90,11 @@ def update_upload_ingestion_sync(
     ingestion_status: str,
     ingestion_error: str | None = None,
     ingestion_error_code: str | None = None,
-) -> None:
+) -> bool:
     """Run async PG update; safe from sync code or from inside an existing event loop."""
 
-    def _run() -> None:
-        asyncio.run(
+    def _run() -> bool:
+        return asyncio.run(
             update_upload_ingestion_async(
                 upload_id=upload_id,
                 org_id=org_id,
@@ -93,7 +108,7 @@ def update_upload_ingestion_sync(
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        _run()
+        return _run()
     else:
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            pool.submit(_run).result()
+            return pool.submit(_run).result()

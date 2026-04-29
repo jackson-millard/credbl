@@ -24,6 +24,10 @@ def _is_rate_limit_error(exc: BaseException) -> bool:
     msg = str(exc).lower()
     if "429" in msg or "resource exhausted" in msg or "rate limit" in msg:
         return True
+    if "503" in msg and "unavailable" in msg:
+        return True
+    if "high demand" in msg:
+        return True
     if "quota" in msg and ("exceed" in msg or "exceeded" in msg):
         return True
     return False
