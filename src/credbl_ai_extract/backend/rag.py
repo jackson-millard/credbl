@@ -54,7 +54,6 @@ STRICT_CONTEXT_QA_PROMPT = PromptTemplate(
     prompt_type=PromptType.QUESTION_ANSWER,
 )
 
-MAX_HISTORY_TURNS = os.getenv("CREDBL_RAG_MAX_HISTORY_TURNS", "16")
 EMPTY_CONTEXT_ANSWER = (
     "I cannot answer from the indexed documents yet. "
     "No relevant chunks were retrieved. If this file was just uploaded, indexing may still be in progress."
@@ -112,6 +111,9 @@ def _env_int(name: str, default: int) -> int:
     if raw is None or not raw.strip():
         return default
     return int(raw.strip())
+
+
+MAX_HISTORY_TURNS = _env_int("CREDBL_RAG_MAX_HISTORY_TURNS", 16)
 
 
 def _build_embed_model() -> GoogleGenAIEmbedding:
