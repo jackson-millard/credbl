@@ -32,6 +32,7 @@ class DocumentTypeKey(str, Enum):
 class UploadMetadataInput(BaseModel):
     property_address: str = Field(..., min_length=3, max_length=300)
     document_type: DocumentTypeKey
+    upload_file_name: str | None = Field(default=None, max_length=1024)
     property_name: str | None = Field(default=None, max_length=200)
     owner: str | None = Field(default=None, max_length=200)
     state: str | None = Field(default=None, max_length=120)
@@ -40,7 +41,16 @@ class UploadMetadataInput(BaseModel):
     market: str | None = Field(default=None, max_length=120)
     submarket: str | None = Field(default=None, max_length=120)
 
-    @field_validator("property_address", "property_name", "owner", "city", "market", "submarket", mode="before")
+    @field_validator(
+        "property_address",
+        "upload_file_name",
+        "property_name",
+        "owner",
+        "city",
+        "market",
+        "submarket",
+        mode="before",
+    )
     @classmethod
     def _strip_or_none(cls, value: Any) -> Any:
         if value is None:
@@ -57,6 +67,11 @@ class MetadataProvenance(BaseModel):
 class NormalizedDocumentMetadata(BaseModel):
     property_id: str
     property_name: str | None = None
+    upload_file_name: str | None = Field(
+        default=None,
+        max_length=1024,
+        description="Original PDF filename for citations (not the S3 object key).",
+    )
     property_address: str
     city: str | None = None
     state: str | None = None
@@ -120,12 +135,15 @@ def normalized_document_metadata_from_upload(
     upload: UploadMetadataInput,
     *,
     source_file: str | None = None,
+    upload_file_name: str | None = None,
 ) -> NormalizedDocumentMetadata:
     """Build normalized metadata using user-provided upload form fields only."""
     normalized_address = normalize_property_address(upload.property_address)
+    resolved_upload_name = (upload_file_name or upload.upload_file_name or "").strip() or None
     return NormalizedDocumentMetadata(
         property_id=generate_property_id(upload.property_address, property_name=upload.property_name, city=upload.city),
         property_name=upload.property_name,
+        upload_file_name=resolved_upload_name,
         property_address=normalized_address,
         city=upload.city,
         state=upload.state,
@@ -154,6 +172,7 @@ def parse_upload_metadata_from_s3_metadata(metadata: Dict[str, str]) -> UploadMe
     return UploadMetadataInput(
         property_address=metadata.get("property-address", "unknown address"),
         document_type=normalize_document_type(metadata.get("document-type", "other")),
+        upload_file_name=metadata.get("file-name"),
         property_name=metadata.get("property-name"),
         owner=metadata.get("owner"),
         city=metadata.get("city"),

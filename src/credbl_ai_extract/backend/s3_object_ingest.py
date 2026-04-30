@@ -13,6 +13,7 @@ from llama_index.vector_stores.qdrant import QdrantVectorStore
 from credbl_ai_extract.backend.document_types import DocumentType, get_document_type
 from credbl_ai_extract.backend.db.worker_upload_status import update_upload_ingestion_sync
 from credbl_ai_extract.backend.gemini_retry import _is_rate_limit_error
+from credbl_ai_extract.backend.db.upload_file_lookup import fetch_upload_file_name_sync
 from credbl_ai_extract.backend.metadata_ingestion import (
     normalized_document_metadata_from_upload,
     parse_upload_metadata_from_s3_metadata,
@@ -176,9 +177,14 @@ def process_s3_object_for_qdrant(
             )
             raise IngestionTerminalFailure()
 
+        upload_display_name = (upload_metadata.upload_file_name or "").strip() or None
+        if not upload_display_name:
+            upload_display_name = fetch_upload_file_name_sync(org_id=org_id, s3_key=key)
+
         normalized_metadata = normalized_document_metadata_from_upload(
             upload_metadata,
             source_file=key,
+            upload_file_name=upload_display_name,
         )
 
         object_id = f"s3://{bucket}/{key}"

@@ -1,5 +1,5 @@
 import { useAuth } from "@clerk/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
@@ -36,6 +36,62 @@ type ChatMessage =
       error?: boolean;
       pending?: boolean;
     };
+
+function coercePage(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return Math.trunc(value);
+  if (typeof value === "string") {
+    const parsed = Number.parseInt(value, 10);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function sourceBasename(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (!trimmed) return "";
+  const withoutScheme = trimmed.startsWith("s3://")
+    ? trimmed.replace(/^s3:\/\/[^/]+\//, "")
+    : trimmed;
+  const parts = withoutScheme.split("/");
+  return parts[parts.length - 1] || withoutScheme;
+}
+
+function isHashPdfFilename(name: string): boolean {
+  return /^[a-f0-9]{64}\.pdf$/i.test(name.trim());
+}
+
+function sourceCitationLabel(source: SourceChunk, fallbackIndex: number): string {
+  const metadata = source.metadata ?? {};
+  const displayName =
+    (typeof metadata.citation_display_name === "string" && metadata.citation_display_name.trim()) ||
+    (typeof metadata.upload_file_name === "string" && metadata.upload_file_name.trim()) ||
+    "";
+  const rawFile =
+    (typeof metadata.citation_source_file === "string" && metadata.citation_source_file) ||
+    (typeof metadata.source_file === "string" && metadata.source_file) ||
+    (typeof metadata.key === "string" && metadata.key) ||
+    (typeof metadata.object_id === "string" && metadata.object_id) ||
+    "";
+  const basename = rawFile ? sourceBasename(rawFile) : "";
+  const filename =
+    displayName || (basename && !isHashPdfFilename(basename) ? basename : "");
+  const pageStart =
+    coercePage(metadata.citation_page_start) ??
+    coercePage(metadata.page_start) ??
+    coercePage(metadata.page_number);
+  const pageEnd =
+    coercePage(metadata.citation_page_end) ?? coercePage(metadata.page_end) ?? pageStart;
+  const pageLabel =
+    pageStart == null
+      ? ""
+      : pageEnd != null && pageEnd > pageStart
+        ? `pp. ${pageStart}-${pageEnd}`
+        : `p. ${pageStart}`;
+  if (filename && pageLabel) return `${filename} · ${pageLabel}`;
+  if (filename) return filename;
+  if (pageLabel) return pageLabel;
+  return `Chunk ${fallbackIndex + 1}`;
+}
 
 function loadStoredMessages(): ChatMessage[] {
   try {
@@ -99,7 +155,7 @@ function SourcesBlock({
           aria-controls={`sources-panel-${messageId}`}
           onClick={onToggle}
         >
-          <span className="sources-toggle-label">Retrieved chunks (context)</span>
+          <span className="sources-toggle-label">Retrieved sources (context)</span>
           <span className="sources-chevron" aria-hidden>
             {open ? "\u25BC" : "\u25B6"}
           </span>
@@ -117,7 +173,7 @@ function SourcesBlock({
           return (
             <div key={i} className="chunk">
               <div className="meta">
-                Chunk {i + 1} ·{" "}
+                {sourceCitationLabel(s, i)} ·{" "}
                 {s.score != null ? `score: ${Number(s.score).toFixed(4)}` : "score: —"}
                 {propertyLabel ? ` · property: ${propertyLabel}` : ""}
               </div>
@@ -145,10 +201,36 @@ export default function AskPage() {
   const [sourcesOpenById, setSourcesOpenById] = useState<Record<string, boolean>>({});
   const [pendingIngestion, setPendingIngestion] = useState(false);
   const [properties, setProperties] = useState<PropertyOption[]>([]);
-  const [selectedPropertyId, setSelectedPropertyId] = useState("");
-  const [selectedPropertyAddress, setSelectedPropertyAddress] = useState("");
+  const [selectedPropertyIds, setSelectedPropertyIds] = useState<string[]>([]);
+  const [isPropertyDropdownOpen, setIsPropertyDropdownOpen] = useState(false);
 
   const endRef = useRef<HTMLDivElement>(null);
+  const propertyDropdownRef = useRef<HTMLDivElement>(null);
+
+  const propertyChoices = useMemo(
+    () =>
+      properties
+        .map((p) => {
+          const id = p.property_id?.trim() || "";
+          const address = p.property_address.trim();
+          return {
+            id,
+            address,
+            label: address ? `${address} (${id})` : id,
+          };
+        })
+        .filter((p) => p.id.length > 0),
+    [properties],
+  );
+
+  const selectedSummaryLabel = useMemo(() => {
+    if (selectedPropertyIds.length === 0) return "All properties";
+    if (selectedPropertyIds.length === 1) {
+      const selected = propertyChoices.find((p) => p.id === selectedPropertyIds[0]);
+      return selected?.label ?? selectedPropertyIds[0];
+    }
+    return `${selectedPropertyIds.length} selected`;
+  }, [propertyChoices, selectedPropertyIds]);
 
   useEffect(() => {
     const toSave = messages.filter(
@@ -184,6 +266,26 @@ export default function AskPage() {
       cancelled = true;
     };
   }, [getToken, orgId]);
+
+  useEffect(() => {
+    if (!isPropertyDropdownOpen) return;
+    const onDocClick = (event: MouseEvent) => {
+      if (!propertyDropdownRef.current?.contains(event.target as Node)) {
+        setIsPropertyDropdownOpen(false);
+      }
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsPropertyDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onEscape);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onEscape);
+    };
+  }, [isPropertyDropdownOpen]);
 
   const submitPrompt = useCallback(async () => {
     const trimmed = prompt.trim();
@@ -223,8 +325,7 @@ export default function AskPage() {
         body: JSON.stringify({
           prompt: trimmed,
           conversation_id: conversationId,
-          ...(selectedPropertyId ? { property_id: selectedPropertyId } : {}),
-          ...(selectedPropertyAddress ? { property_address: selectedPropertyAddress } : {}),
+          ...(selectedPropertyIds.length > 0 ? { property_ids: selectedPropertyIds } : {}),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as AskResponse & {
@@ -268,7 +369,7 @@ export default function AskPage() {
     } finally {
       setLoading(false);
     }
-  }, [conversationId, prompt, getToken, orgId, selectedPropertyAddress, selectedPropertyId]);
+  }, [conversationId, prompt, getToken, orgId, selectedPropertyIds]);
 
   const clearChat = useCallback(async () => {
     const idToClear = conversationId;
@@ -379,38 +480,63 @@ export default function AskPage() {
       <div className="ask-composer">
         {properties.length > 0 ? (
           <>
-            <label htmlFor="propertyScope">Property scope (optional)</label>
-            <select
-              id="propertyScope"
-              value={selectedPropertyId || selectedPropertyAddress}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (!value) {
-                  setSelectedPropertyId("");
-                  setSelectedPropertyAddress("");
-                  return;
-                }
-                const selected = properties.find(
-                  (p) => (p.property_id && p.property_id === value) || p.property_address === value,
-                );
-                setSelectedPropertyId(selected?.property_id?.trim() || "");
-                setSelectedPropertyAddress(selected?.property_address?.trim() || "");
-              }}
-              disabled={loading}
-            >
-              <option value="">All properties</option>
-              {properties.map((p) => {
-                const value = p.property_id?.trim() || p.property_address;
-                const label = p.property_id
-                  ? `${p.property_address} (${p.property_id})`
-                  : p.property_address;
-                return (
-                  <option key={`${value}-${p.property_address}`} value={value}>
-                    {label}
-                  </option>
-                );
-              })}
-            </select>
+            <label htmlFor="propertyScopeButton">Property scope (optional)</label>
+            <div className="ask-property-scope" ref={propertyDropdownRef}>
+              <button
+                id="propertyScopeButton"
+                type="button"
+                className="ask-property-scope-toggle"
+                aria-haspopup="listbox"
+                aria-expanded={isPropertyDropdownOpen}
+                onClick={() => setIsPropertyDropdownOpen((prev) => !prev)}
+                disabled={loading}
+              >
+                {selectedSummaryLabel}
+              </button>
+              {isPropertyDropdownOpen ? (
+                <div className="ask-property-scope-dropdown" role="listbox" aria-multiselectable="true">
+                  <button
+                    type="button"
+                    className="ask-property-scope-clear"
+                    onClick={() => setSelectedPropertyIds([])}
+                    disabled={selectedPropertyIds.length === 0}
+                  >
+                    Clear selection
+                  </button>
+                  {propertyChoices.length > 0 ? (
+                    propertyChoices.map((choice) => {
+                      const checked = selectedPropertyIds.includes(choice.id);
+                      return (
+                        <label key={choice.id} className="ask-property-scope-option">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              setSelectedPropertyIds((prev) =>
+                                prev.includes(choice.id)
+                                  ? prev.filter((id) => id !== choice.id)
+                                  : [...prev, choice.id],
+                              );
+                            }}
+                            disabled={loading}
+                          />
+                          <span className="ask-property-scope-option-text">
+                            {choice.address ? (
+                              <span className="ask-property-scope-option-address">
+                                {choice.address}
+                              </span>
+                            ) : null}
+                            <span className="ask-property-scope-option-id">{choice.id}</span>
+                          </span>
+                        </label>
+                      );
+                    })
+                  ) : (
+                    <div className="muted">No property IDs available.</div>
+                  )}
+                </div>
+              ) : null}
+            </div>
           </>
         ) : null}
         <label htmlFor="prompt">Your question</label>

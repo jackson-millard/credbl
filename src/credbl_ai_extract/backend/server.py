@@ -54,6 +54,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 class AskRequest(BaseModel):
     prompt: str = Field(..., min_length=1, max_length=16000)
     conversation_id: str = Field(..., min_length=1, max_length=200)
+    property_ids: list[str] | None = None
     property_id: str | None = Field(default=None, min_length=1, max_length=200)
     property_address: str | None = Field(default=None, min_length=3, max_length=300)
 
@@ -370,12 +371,23 @@ async def api_ask(
     )
     pending_ingestion = pending_uploads_result.scalar_one_or_none() is not None
 
+    property_ids = sorted(
+        {
+            p.strip()
+            for p in (body.property_ids or [])
+            if isinstance(p, str) and p.strip()
+        }
+    )
+    if not property_ids and (body.property_id or "").strip():
+        property_ids = [(body.property_id or "").strip()]
+
     try:
         raw = await asyncio.to_thread(
             answer_from_qdrant,
             body.prompt,
             org_id,
             history,
+            property_ids=property_ids,
             property_id=body.property_id,
             property_address=body.property_address,
         )
@@ -706,6 +718,7 @@ async def _upload_pdf(
                     "ContentType": "application/pdf",
                     "Metadata": {
                         "document-type": upload_meta.document_type.value,
+                        "file-name": (file.filename or "document.pdf").strip()[:1024],
                         "property-address": upload_meta.property_address,
                         "property-name": upload_meta.property_name or "",
                         "owner": upload_meta.owner or "",

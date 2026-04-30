@@ -6,6 +6,7 @@ import contextvars
 import hashlib
 import logging
 import os
+import re
 from functools import lru_cache
 from typing import Any, Dict, List, Tuple
 
@@ -35,8 +36,12 @@ STRICT_CONTEXT_QA_TMPL = (
     "- Answer using ONLY the context above. Do not use the web, browsing, or outside knowledge.\n"
     "- If the context does not contain enough information, say you cannot answer from the "
     "indexed documents and briefly say what is missing.\n"
-    "- Base factual claims on the numbered excerpts only.\n"
-    "- For key facts (numbers, dates, limits, obligations), include a short quote or excerpt number.\n"
+    "- Each context block starts with a bracketed source tag like [filename.pdf p.3], "
+    "[filename.pdf pp.2-4], or [Chunk 2]. Base factual claims on those tagged blocks only.\n"
+    "- When you cite a fact, use the same bracketed tag shown on that block's header line "
+    "(PDF+page when available, otherwise Chunk N)—not generic numbers like [1] or [2].\n"
+    "- For key facts (numbers, dates, limits, obligations), include a short quote and the "
+    "bracketed source tag.\n"
     "- Do not invent facts, numbers, dates, or names that are not present in the context.\n"
     "- Be concise.\n"
     "\n"
@@ -49,7 +54,7 @@ STRICT_CONTEXT_QA_PROMPT = PromptTemplate(
     prompt_type=PromptType.QUESTION_ANSWER,
 )
 
-MAX_HISTORY_TURNS = 8
+MAX_HISTORY_TURNS = os.getenv("CREDBL_RAG_MAX_HISTORY_TURNS", "16")
 EMPTY_CONTEXT_ANSWER = (
     "I cannot answer from the indexed documents yet. "
     "No relevant chunks were retrieved. If this file was just uploaded, indexing may still be in progress."
@@ -73,6 +78,7 @@ def answer_from_qdrant(
     org_id: str,
     history: List[BaseMessage],
     *,
+    property_ids: List[str] | None = None,
     property_id: str | None = None,
     property_address: str | None = None,
 ) -> Dict[str, Any]:
@@ -86,6 +92,7 @@ def answer_from_qdrant(
             {
                 "prompt": prompt.strip(),
                 "history": history,
+                "property_ids": [p.strip() for p in (property_ids or []) if p.strip()],
                 "property_id": (property_id or "").strip() or None,
                 "property_address": (property_address or "").strip() or None,
             }
@@ -131,13 +138,18 @@ def _build_chat_llm() -> GoogleGenAI:
 def _metadata_filters_for_scope(
     org_id: str,
     *,
+    property_ids: List[str] | None = None,
     property_id: str | None = None,
     property_address: str | None = None,
 ) -> MetadataFilters:
     filters: List[MetadataFilter] = [
         MetadataFilter(key="org_id", operator=FilterOperator.EQ, value=org_id),
     ]
-    if property_id:
+    if property_ids:
+        filters.append(
+            MetadataFilter(key="property_id", operator=FilterOperator.IN, value=property_ids)
+        )
+    elif property_id:
         filters.append(MetadataFilter(key="property_id", operator=FilterOperator.EQ, value=property_id))
     elif property_address:
         filters.append(
@@ -151,7 +163,7 @@ def _metadata_filters_for_scope(
     logger.info(
         "RAG metadata filters built org=%s property_id=%s property_address=%s filter_keys=%s",
         org_id,
-        property_id or "-",
+        ",".join(property_ids or []) or property_id or "-",
         property_address or "-",
         [f.key for f in built.filters],
     )
@@ -175,22 +187,26 @@ def _cached_vector_index() -> VectorStoreIndex:
 @lru_cache(maxsize=256)
 def _cached_retriever(
     org_id: str,
+    property_ids_csv: str = "",
     property_id: str = "",
     property_address: str = "",
 ) -> VectorIndexRetriever:
     logger.info(
-        "Building VectorIndexRetriever for org_id=%s property_id=%s property_address=%s",
+        "Building VectorIndexRetriever for org_id=%s property_ids=%s property_id=%s property_address=%s",
         org_id,
+        property_ids_csv or "-",
         property_id or "-",
         property_address or "-",
     )
     index = _cached_vector_index()
     top_k = _env_int("CREDBL_RAG_TOP_K", 5)
+    property_ids = [v for v in property_ids_csv.split(",") if v]
     return VectorIndexRetriever(
         index=index,
         similarity_top_k=top_k,
         filters=_metadata_filters_for_scope(
             org_id,
+            property_ids=property_ids or None,
             property_id=property_id or None,
             property_address=property_address or None,
         ),
@@ -280,14 +296,22 @@ def _build_retrieval_queries(prompt: str, chat_history: List[BaseMessage]) -> Li
 def _resolve_property_scope(
     prompt: str,
     chat_history: List[BaseMessage],
+    explicit_property_ids: List[str] | None,
     explicit_property_id: str | None,
     explicit_property_address: str | None,
-) -> Tuple[str | None, str | None]:
+) -> Tuple[List[str] | None, str | None]:
     _ = (prompt, chat_history)
+    if explicit_property_ids:
+        resolved_ids = sorted({p.strip() for p in explicit_property_ids if p.strip()})
+        logger.info(
+            "RAG property scope resolved source=explicit_property_ids value=%s",
+            ",".join(resolved_ids) or "-",
+        )
+        return resolved_ids, None
     if explicit_property_id:
         resolved = explicit_property_id.strip()
         logger.info("RAG property scope resolved source=explicit_property_id value=%s", resolved or "-")
-        return resolved, None
+        return [resolved], None
     if explicit_property_address:
         resolved = normalize_property_address(explicit_property_address)
         logger.info(
@@ -348,6 +372,100 @@ def _node_metadata(node_with_score: Any) -> Dict[str, Any]:
     return dict(metadata) if metadata else {}
 
 
+def _citation_display_name_raw(metadata: Dict[str, Any]) -> str:
+    upload = str(metadata.get("upload_file_name") or "").strip()
+    if upload and not _is_hash_pdf_filename(upload):
+        return upload
+    for key in ("source_file", "key"):
+        raw = str(metadata.get(key) or "").strip()
+        if raw:
+            candidate = os.path.basename(raw.replace("\\", "/"))
+            if candidate and not _is_hash_pdf_filename(candidate):
+                return candidate
+    oid = str(metadata.get("object_id") or "").strip()
+    if oid.startswith("s3://"):
+        path = oid.split("/", 3)[-1] if oid.count("/") >= 3 else oid
+        candidate = os.path.basename(path.replace("\\", "/"))
+        if candidate and not _is_hash_pdf_filename(candidate):
+            return candidate
+    return ""
+
+
+_CITATION_DISPLAY_SANITIZE_RE = re.compile(r"[\r\n\]]+")
+_HASH_PDF_NAME_RE = re.compile(r"^[a-f0-9]{64}\.pdf$", re.IGNORECASE)
+
+
+def _is_hash_pdf_filename(name: str) -> bool:
+    value = (name or "").strip()
+    return bool(_HASH_PDF_NAME_RE.fullmatch(value))
+
+
+def _sanitize_citation_display(name: str, *, max_len: int = 200) -> str:
+    text = _CITATION_DISPLAY_SANITIZE_RE.sub(" ", (name or "").strip())
+    text = " ".join(text.split())
+    if len(text) > max_len:
+        text = text[: max_len - 1].rstrip() + "…"
+    return text or "Document"
+
+
+def _coerce_page_int(value: Any) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _citation_tag(metadata: Dict[str, Any], *, chunk_index: int) -> str:
+    display = _sanitize_citation_display(_citation_display_name_raw(metadata))
+    pn = _coerce_page_int(metadata.get("page_number"))
+    ps = _coerce_page_int(metadata.get("page_start"))
+    pe = _coerce_page_int(metadata.get("page_end"))
+    page_part: str | None = None
+    if pn is not None:
+        page_part = f"p.{pn}"
+    elif ps is not None and pe is not None and pe > ps:
+        page_part = f"pp.{ps}-{pe}"
+    elif ps is not None:
+        page_part = f"p.{ps}"
+    if display != "Document" and page_part:
+        return f"[{display} {page_part}]"
+    return f"[Chunk {chunk_index}]"
+
+
+def _normalize_source_metadata(metadata: Dict[str, Any]) -> Dict[str, Any]:
+    normalized = dict(metadata)
+    source_file = (
+        str(normalized.get("source_file") or "").strip()
+        or str(normalized.get("key") or "").strip()
+        or str(normalized.get("object_id") or "").strip()
+    )
+    if source_file:
+        normalized["citation_source_file"] = source_file
+
+    display = _citation_display_name_raw(normalized)
+    if display:
+        normalized["citation_display_name"] = display
+
+    page_number = normalized.get("page_number")
+    page_start = normalized.get("page_start")
+    page_end = normalized.get("page_end")
+    if page_number is not None:
+        normalized["citation_page_start"] = page_number
+        normalized["citation_page_end"] = page_number
+    else:
+        if page_start is not None:
+            normalized["citation_page_start"] = page_start
+        if page_end is not None:
+            normalized["citation_page_end"] = page_end
+    return normalized
+
+
 def _filter_nodes(nodes: List[Any]) -> List[Any]:
     cutoff = float(os.getenv("CREDBL_RAG_SIMILARITY_CUTOFF", "0.65"))
     dedupe = _env_bool("CREDBL_RAG_DEDUPE", default=True)
@@ -377,19 +495,23 @@ def _retrieve_nodes_for_queries(
     org_id: str,
     retrieval_queries: List[str],
     *,
+    property_ids: List[str] | None = None,
     property_id: str | None = None,
     property_address: str | None = None,
 ) -> List[Any]:
+    sorted_property_ids = sorted({p.strip() for p in (property_ids or []) if p.strip()})
     retriever = _cached_retriever(
         org_id,
+        property_ids_csv=",".join(sorted_property_ids),
         property_id=property_id or "",
         property_address=property_address or "",
     )
     retrieved: List[Any] = []
     for query in retrieval_queries:
         logger.info(
-            "RAG retrieval dispatch org=%s property_id=%s property_address=%s query=%r",
+            "RAG retrieval dispatch org=%s property_ids=%s property_id=%s property_address=%s query=%r",
             org_id,
+            ",".join(sorted_property_ids) or "-",
             property_id or "-",
             property_address or "-",
             query,
@@ -405,14 +527,11 @@ def _format_context_from_nodes(nodes: List[Any]) -> str:
     lines: List[str] = []
     for idx, node_with_score in enumerate(nodes, start=1):
         metadata = _node_metadata(node_with_score)
-        object_id = metadata.get("object_id")
-        title = metadata.get("section_title") or metadata.get("source_file")
+        title = metadata.get("section_title")
         text = _node_text(node_with_score).strip()
-        header_parts = [f"[{idx}]"]
+        header_parts = [_citation_tag(metadata, chunk_index=idx)]
         if title:
             header_parts.append(str(title))
-        if object_id:
-            header_parts.append(f"object_id={object_id}")
         for key in (
             "property_address",
             "city",
@@ -447,26 +566,27 @@ def _run_query_with_history(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     retrieval_queries = _build_retrieval_queries(prompt, chat_history)
     answer_query_text = _build_query_with_history(prompt, chat_history)
-    scope_property_id, scope_property_address = _resolve_property_scope(
+    scope_property_ids, scope_property_address = _resolve_property_scope(
         prompt,
         chat_history,
+        [str(v).strip() for v in (payload.get("property_ids") or []) if str(v).strip()],
         str(payload.get("property_id") or "").strip() or None,
         str(payload.get("property_address") or "").strip() or None,
     )
 
     logger.info(
-        "RAG query start org=%s prompt_chars=%d retrieval_queries=%d history_turns_cap=%d property_id=%s property_address=%s",
+        "RAG query start org=%s prompt_chars=%d retrieval_queries=%d history_turns_cap=%d property_ids=%s property_address=%s",
         oid,
         len(prompt),
         len(retrieval_queries),
         min(len(chat_history or []), MAX_HISTORY_TURNS),
-        scope_property_id or "-",
+        ",".join(scope_property_ids or []) or "-",
         scope_property_address or "-",
     )
     nodes = _retrieve_nodes_for_queries(
         oid,
         retrieval_queries,
-        property_id=scope_property_id,
+        property_ids=scope_property_ids,
         property_address=scope_property_address,
     )
 
@@ -476,7 +596,7 @@ def _run_query_with_history(payload: Dict[str, Any]) -> Dict[str, Any]:
             {
                 "text": _node_text(ns),
                 "score": getattr(ns, "score", None),
-                "metadata": _node_metadata(ns),
+                "metadata": _normalize_source_metadata(_node_metadata(ns)),
             }
         )
     # Log concise source scope summary for retrieval debugging.
@@ -492,9 +612,9 @@ def _run_query_with_history(payload: Dict[str, Any]) -> Dict[str, Any]:
         for s, ns in zip(sources[:5], nodes[:5])
     ]
     logger.info(
-        "RAG retrieved source scope org=%s requested_property_id=%s requested_property_address=%s sample=%s",
+        "RAG retrieved source scope org=%s requested_property_ids=%s requested_property_address=%s sample=%s",
         oid,
-        scope_property_id or "-",
+        ",".join(scope_property_ids or []) or "-",
         scope_property_address or "-",
         source_scope_summary,
     )

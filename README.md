@@ -20,14 +20,14 @@ The [Dockerfile](Dockerfile) at the repo root builds the FastAPI image. Terrafor
 **Prerequisites**
 
 1. `terraform apply` has been run at least once so the ECR repo exists (`src/credbl_ai_extract/infra/environments/dev`).
-2. AWS CLI user can call `**ecr:GetAuthorizationToken`** and push to the repo (e.g. attach the managed policy `**AmazonEC2ContainerRegistryPowerUser**` to your IAM user, or use credentials that already have ECR push access).
+2. AWS CLI user can call `**ecr:GetAuthorizationToken`** and push to the repo (e.g. attach the managed policy `**AmazonEC2ContainerRegistryPowerUser`** to your IAM user, or use credentials that already have ECR push access).
 3. **Docker** is installed.
 
 **Steps** (replace `local-app` if you use another AWS CLI profile; run `terraform output` commands from the `dev` directory)
 
-1. From `**src/credbl_ai_extract/infra/environments/dev`**, note the image tag Terraform expects (variable `ecs_container_image_tag`, default `**latest**`) in `terraform.tfvars` or defaults—your pushed tag must match.
+1. From `**src/credbl_ai_extract/infra/environments/dev`**, note the image tag Terraform expects (variable `ecs_container_image_tag`, default `**latest`**) in `terraform.tfvars` or defaults—your pushed tag must match.
 2. From the **repo root** (`credible/`), authenticate Docker to ECR, then build and push.
-  **Script:** from the repo root, `**./scripts/deploy-backend.sh`** performs login, build, and push (use `**./scripts/deploy-backend.sh --roll-ecs**` to also force a new ECS deployment). Optional `**ECS_CONTAINER_IMAGE_TAG**` (default `latest`) must match Terraform’s `ecs_container_image_tag`.
+  **Script:** from the repo root, `**./scripts/deploy-backend.sh`** performs login, build, and push (use `**./scripts/deploy-backend.sh --roll-ecs`** to also force a new ECS deployment). Optional `**ECS_CONTAINER_IMAGE_TAG**` (default `latest`) must match Terraform’s `ecs_container_image_tag`.
    **Platform:** ECS Fargate uses **linux/amd64** (x86_64) unless you configure ARM in the task definition. Docker on **Apple Silicon** defaults to **linux/arm64**, which causes `CannotPullContainerError` / manifest does not match platform `linux/amd64`. Always build for the task’s architecture, e.g. `**--platform linux/amd64`** below.
 
 ```bash
@@ -94,7 +94,7 @@ PYTHONPATH=src alembic upgrade head
 
 Use `postgresql+psycopg2://` for Alembic; the app uses `postgresql+asyncpg://` at runtime (see `[src/credbl_ai_extract/backend/db/session.py](src/credbl_ai_extract/backend/db/session.py)`).
 
-**Org scope:** Routes that touch uploads, lists, delete, or RAG require `**X-Org-ID`**, or set `**CREDBL_DEFAULT_ORG_ID**` on the server for local dev. Optional `**X-Tenant-ID**` is audit-only (S3 metadata); use `**CREDBL_DEFAULT_TENANT_ID**` / `**VITE_TENANT_ID**` if you want that label without sending the header. The frontend should set `**VITE_ORG_ID**` when Clerk has no active org (local dev), or rely on Clerk’s `orgId` when present.
+**Org scope:** Routes that touch uploads, lists, delete, or RAG require `**X-Org-ID`**, or set `**CREDBL_DEFAULT_ORG_ID`** on the server for local dev. Optional `**X-Tenant-ID**` is audit-only (S3 metadata); use `**CREDBL_DEFAULT_TENANT_ID**` / `**VITE_TENANT_ID**` if you want that label without sending the header. The frontend should set `**VITE_ORG_ID**` when Clerk has no active org (local dev), or rely on Clerk’s `orgId` when present.
 
 **1. API** (from repo root, venv active):
 

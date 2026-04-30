@@ -7,6 +7,7 @@ from credbl_ai_extract.backend.metadata_ingestion import (
     normalized_document_metadata_from_upload,
     normalize_document_type,
     normalize_property_address,
+    parse_upload_metadata_from_s3_metadata,
 )
 
 
@@ -25,6 +26,17 @@ def test_normalize_document_type_aliases() -> None:
     assert normalize_document_type("unknown_type") == DocumentTypeKey.other
 
 
+def test_parse_upload_metadata_from_s3_reads_file_name() -> None:
+    meta = parse_upload_metadata_from_s3_metadata(
+        {
+            "property-address": "1551 Busse Rd",
+            "document-type": "offering_memorandum",
+            "file-name": "My OM.pdf",
+        }
+    )
+    assert meta.upload_file_name == "My OM.pdf"
+
+
 def test_build_metadata_from_upload_uses_only_user_fields() -> None:
     upload = UploadMetadataInput(
         property_address="1551 Busse Rd",
@@ -35,7 +47,12 @@ def test_build_metadata_from_upload_uses_only_user_fields() -> None:
         market="Chicago",
         submarket="O'Hare",
     )
-    final_meta = normalized_document_metadata_from_upload(upload, source_file="uploads/sample.pdf")
+    final_meta = normalized_document_metadata_from_upload(
+        upload,
+        source_file="uploads/sample.pdf",
+        upload_file_name="Human Name.pdf",
+    )
+    assert final_meta.upload_file_name == "Human Name.pdf"
     assert "1551 busse rd" in final_meta.property_address
     assert final_meta.document_type == DocumentTypeKey.offering_memorandum
     assert final_meta.property_name == "Busse Commerce Center"
