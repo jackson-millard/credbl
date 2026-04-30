@@ -127,32 +127,31 @@ def pdf_bytes_to_markdown_documents(
             if getattr(p, "markdown", None)
         ),
     )
-    raw_parts: list[str] = []
-    for page in pages:
+    documents: list[Document] = []
+    for i, page in enumerate(pages):
         md = getattr(page, "markdown", None)
-        if isinstance(md, str) and md.strip():
-            raw_parts.append(md.strip())
-        err = getattr(page, "error", None)
-        if err:
-            raw_parts.append(f"\n<!-- page {getattr(page, 'page_number', '?')} error: {err} -->\n")
-
-    combined_raw = "\n\n---\n\n".join(raw_parts) if raw_parts else ""
-    cleaned = _clean_markdown(combined_raw)
-
-    return [
-        Document(
-            text=cleaned,
-            metadata={
-                "document_type": doc_type.key,
-                "source_format": "pdf",
-                "parsed_format": result_type,
-                "page_or_doc_index": 0,
-                "content_kind": "document_markdown",
-                "llama_parse_job_id": result.job.id,
-                "llama_parse_tier": resolved_tier,
-            },
+        if not (isinstance(md, str) and md.strip()):
+            continue
+        page_number = getattr(page, "page_number", None)
+        page_text = _clean_markdown(md.strip())
+        if not page_text:
+            continue
+        documents.append(
+            Document(
+                text=page_text,
+                metadata={
+                    "document_type": doc_type.key,
+                    "source_format": "pdf",
+                    "parsed_format": result_type,
+                    "page_or_doc_index": i,
+                    "page_number": page_number,
+                    "content_kind": "document_markdown",
+                    "llama_parse_job_id": result.job.id,
+                    "llama_parse_tier": resolved_tier,
+                },
+            )
         )
-    ]
+    return documents
 
 def _clean_markdown(text: str) -> str:
     """Clean up markdown text to remove noise and improve readability."""

@@ -4,6 +4,9 @@ Manual Qdrant reindex after chunking / embedding-affecting code changes.
 Deletes existing vectors for each target upload (org_id + object_id), then
 re-ingests from S3 using the same pipeline as the SQS worker.
 
+Use this when rolling out citation metadata changes (for example source file/page
+references) so previously ingested chunks pick up the new payload fields.
+
 Requires optional ``[worker]`` dependencies, DB URL, S3, Qdrant, Gemini, LlamaParse.
 """
 

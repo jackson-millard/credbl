@@ -48,6 +48,14 @@ def markdown_documents_to_nodes(
     chunk_index = 0
 
     for doc in documents:
+        page_number = doc.metadata.get("page_number")
+        page_start = doc.metadata.get("page_start")
+        page_end = doc.metadata.get("page_end")
+        page_range_meta = {}
+        if page_start is not None:
+            page_range_meta["page_start"] = page_start
+        if page_end is not None:
+            page_range_meta["page_end"] = page_end
         base_meta = {
             **doc.metadata,
             "org_id": org_id,
@@ -64,6 +72,9 @@ def markdown_documents_to_nodes(
             "submarket": document_metadata.submarket,
             "owner": document_metadata.owner,
             "source_file": document_metadata.source_file,
+            "upload_file_name": document_metadata.upload_file_name,
+            "page_number": page_number,
+            **page_range_meta,
         }
         text = _DOCUMENT_ANALYSIS_RE.sub("", doc.text or "").strip()
         if not text.strip():

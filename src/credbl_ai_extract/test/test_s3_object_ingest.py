@@ -41,7 +41,11 @@ def test_process_s3_object_failure_after_upsert_attempt_cleans_and_marks_failed(
 
     with (
         patch("credbl_ai_extract.backend.s3_object_ingest.get_document_type", return_value=SimpleNamespace(key="offering_memorandum")),
-        patch("credbl_ai_extract.backend.s3_object_ingest.parse_upload_metadata_from_s3_metadata", return_value=SimpleNamespace()),
+        patch(
+            "credbl_ai_extract.backend.s3_object_ingest.parse_upload_metadata_from_s3_metadata",
+            return_value=SimpleNamespace(upload_file_name=None),
+        ),
+        patch("credbl_ai_extract.backend.s3_object_ingest.fetch_upload_file_name_sync", return_value=None),
         patch(
             "credbl_ai_extract.backend.s3_object_ingest.normalized_document_metadata_from_upload",
             return_value=SimpleNamespace(),
@@ -86,7 +90,11 @@ def test_process_s3_object_success_marks_completed() -> None:
 
     with (
         patch("credbl_ai_extract.backend.s3_object_ingest.get_document_type", return_value=SimpleNamespace(key="offering_memorandum")),
-        patch("credbl_ai_extract.backend.s3_object_ingest.parse_upload_metadata_from_s3_metadata", return_value=SimpleNamespace()),
+        patch(
+            "credbl_ai_extract.backend.s3_object_ingest.parse_upload_metadata_from_s3_metadata",
+            return_value=SimpleNamespace(upload_file_name=None),
+        ),
+        patch("credbl_ai_extract.backend.s3_object_ingest.fetch_upload_file_name_sync", return_value=None),
         patch(
             "credbl_ai_extract.backend.s3_object_ingest.normalized_document_metadata_from_upload",
             return_value=SimpleNamespace(),
