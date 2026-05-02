@@ -96,6 +96,12 @@ class UploadOut(BaseModel):
     ingestion_error_code: str | None = None
     created_at: datetime
 
+
+class UploadDownloadOut(BaseModel):
+    url: str
+    file_name: str
+    expires_in: int
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """DB pool + optional in-process SQS worker."""
@@ -242,6 +248,81 @@ async def list_uploads(
         )
         for r in rows
     ]
+
+
+@app.get("/api/uploads/{upload_id}/download", response_model=UploadDownloadOut)
+async def download_upload(
+    upload_id: uuid.UUID,
+    org_id: Annotated[str, Depends(get_org_id)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> UploadDownloadOut:
+    """Return a short-lived presigned S3 URL so the user can download the original PDF."""
+    result = await session.execute(
+        select(TenantUpload).where(
+            TenantUpload.id == upload_id,
+            TenantUpload.org_id == org_id,
+        )
+    )
+    row = result.scalar_one_or_none()
+    if row is None:
+        logger.info(
+            "download_upload not_found org=%s user=%s upload_id=%s",
+            org_id,
+            user_id,
+            upload_id,
+        )
+        raise HTTPException(status_code=404, detail="Upload not found.")
+
+    bucket = s3_bucket_from_env()
+    region = aws_region_from_env()
+    expires_in = 300
+
+    def _presign() -> str:
+        client = boto3.client("s3", region_name=region)
+        return client.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": bucket,
+                "Key": row.s3_key,
+                "ResponseContentType": "application/pdf",
+                "ResponseContentDisposition": (
+                    f'attachment; filename="{row.file_name}"'
+                ),
+            },
+            ExpiresIn=expires_in,
+        )
+
+    try:
+        url = await asyncio.to_thread(_presign)
+    except ClientError as e:
+        logger.error(
+            "download_upload s3_client_error org=%s upload_id=%s error=%s",
+            org_id,
+            upload_id,
+            e,
+        )
+        raise HTTPException(status_code=502, detail=str(e)) from e
+    except Exception as e:  # pragma: no cover
+        logger.exception(
+            "download_upload presign_failed org=%s user=%s upload_id=%s",
+            org_id,
+            user_id,
+            upload_id,
+        )
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not create download URL: {e!s}"[:2000],
+        ) from e
+
+    logger.info(
+        "download_upload ok org=%s user=%s upload_id=%s s3_key=%s",
+        org_id,
+        user_id,
+        upload_id,
+        row.s3_key,
+    )
+    return UploadDownloadOut(url=url, file_name=row.file_name, expires_in=expires_in)
 
 
 @app.delete("/api/uploads/{upload_id}", status_code=204)

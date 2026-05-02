@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
-import { apiHeaders, apiUrl } from "../lib/api";
+import { apiHeaders, apiUrl, readApiJson } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 
 const CONVERSATION_ID_KEY = "credbl_ask_conversation_id";
@@ -249,8 +249,9 @@ export default function AskPage() {
       try {
         const auth = await apiHeaders(getToken, orgId);
         const res = await fetch(apiUrl("/api/properties"), { headers: { ...auth } });
-        const data = (await res.json().catch(() => [])) as unknown;
-        if (!res.ok || !Array.isArray(data) || cancelled) return;
+        if (!res.ok || cancelled) return;
+        const data = (await readApiJson<unknown>(res)) as unknown;
+        if (!Array.isArray(data) || cancelled) return;
         const options = data.filter((d): d is PropertyOption => {
           if (!d || typeof d !== "object") return false;
           const o = d as Record<string, unknown>;
@@ -328,7 +329,7 @@ export default function AskPage() {
           ...(selectedPropertyIds.length > 0 ? { property_ids: selectedPropertyIds } : {}),
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as AskResponse & {
+      const data = (await readApiJson<AskResponse & { detail?: unknown }>(res)) as AskResponse & {
         detail?: unknown;
       };
       if (!res.ok) {

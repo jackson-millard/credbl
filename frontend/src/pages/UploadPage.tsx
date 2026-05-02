@@ -1,9 +1,10 @@
 import { useAuth } from "@clerk/react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { apiHeaders, apiUrl } from "../lib/api";
+import { apiHeaders, apiUrl, readApiJson } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 import { FALLBACK_DOCUMENT_TYPES } from "../data/documentTypes";
 import { sha256Hex } from "../lib/sha256";
+import { formatWhen, statusLabel } from "../lib/uploadFormat";
 
 type DocumentTypeItem = { key: string; label: string };
 
@@ -20,21 +21,6 @@ type UploadRow = {
   ingestion_error_code?: string | null;
   created_at: string;
 };
-
-function statusLabel(status: string): string {
-  if (status === "completed") return "Ready";
-  if (status === "pending") return "Processing";
-  if (status === "failed") return "Failed";
-  return status;
-}
-
-function formatWhen(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
-}
 
 export default function UploadPage() {
   const { getToken, orgId } = useAuth();
@@ -74,12 +60,12 @@ export default function UploadPage() {
         return;
       }
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
+        const data = await readApiJson<unknown>(res);
         throw new Error(
           messageFromFastApiBody(data, res.statusText || "Failed to load uploads"),
         );
       }
-      const data = (await res.json()) as UploadRow[];
+      const data = await readApiJson<UploadRow[]>(res);
       setHistory(Array.isArray(data) ? data : []);
     } catch (e) {
       setHistoryError(e instanceof Error ? e.message : String(e));
@@ -93,7 +79,7 @@ export default function UploadPage() {
         const headers = await apiHeaders(getToken, orgId);
         const res = await fetch(apiUrl("/api/document-types"), { headers });
         if (!res.ok) return;
-        const data = (await res.json()) as DocumentTypeItem[];
+        const data = await readApiJson<DocumentTypeItem[]>(res);
         if (!cancelled && Array.isArray(data) && data.length > 0) {
           setTypes(data);
           setDocumentType((prev) =>
@@ -163,7 +149,7 @@ export default function UploadPage() {
         headers,
         body,
       });
-      const data: unknown = await res.json().catch(() => ({}));
+      const data: unknown = await readApiJson<unknown>(res);
 
       if (res.status === 409) {
         const d = data as { detail?: string; s3_key?: string };
@@ -204,7 +190,7 @@ export default function UploadPage() {
         return;
       }
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
+        const data = await readApiJson<unknown>(res);
         throw new Error(
           messageFromFastApiBody(data, res.statusText || "Remove failed"),
         );
