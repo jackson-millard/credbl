@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import AppLayout from "./components/AppLayout";
 import RequireAuth from "./components/RequireAuth";
 import AskPage from "./pages/AskPage";
+import DocumentsPage from "./pages/DocumentsPage";
 import SignInPage from "./pages/SignInPage";
 import UploadPage from "./pages/UploadPage";
 
@@ -13,6 +14,7 @@ export default function App() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<UploadPage />} />
           <Route path="/ask" element={<AskPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
