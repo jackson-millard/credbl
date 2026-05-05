@@ -24,6 +24,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="Path to a markdown file to chunk (repeatable). Default: bundled sample markdown under test/markdowns/.",
     )
+    parser.addoption(
+        "--chunk-preview-out",
+        action="store",
+        default=None,
+        help="Write chunk preview output (same as -s stdout) to this .txt path (test_qdrant_chunks_preview).",
+    )
 
 
 @pytest.fixture
@@ -44,6 +50,14 @@ def pdf_paths(request: pytest.FixtureRequest) -> list[Path]:
 @pytest.fixture
 def markdown_out_dir(request: pytest.FixtureRequest) -> Path | None:
     raw = request.config.getoption("--markdown-out")
+    if raw is None:
+        return None
+    return Path(raw).expanduser().resolve()
+
+
+@pytest.fixture
+def chunk_preview_out_path(request: pytest.FixtureRequest) -> Path | None:
+    raw = request.config.getoption("--chunk-preview-out")
     if raw is None:
         return None
     return Path(raw).expanduser().resolve()
