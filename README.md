@@ -160,6 +160,10 @@ Chunks are stored with payload field `org_id` matching the active org (`X-Org-ID
 
 **Legacy points:** vectors that only have the old payload key `tenant_id` (or no org field) will not match the `org_id` filter until those PDFs are **re-processed** from S3 (re-upload or replay the worker on existing keys).
 
+**Hybrid search (dense + sparse BM25):** ingestion and query must agree. Set `CREDBL_QDRANT_HYBRID=1` so the worker writes sparse vectors (via fastembed) alongside Gemini dense embeddings. Turn on query fusion with `CREDBL_RAG_HYBRID=1` (alias: `CREDBL_RAG_HYBRID_ENABLED`). If hybrid retrieval fails (for example the collection was indexed dense-only), the API falls back to dense vectors automatically and logs a warning. Hybrid requires a Qdrant collection that includes sparse vectors; an existing dense-only collection cannot be upgraded in place—use a **new** `CREDBL_VECTORDB_COLLECTION` (or delete the collection) and **reindex** all documents. Optional: `CREDBL_QDRANT_SPARSE_MODEL` (default `Qdrant/bm25`), `CREDBL_QDRANT_SPARSE_BATCH_SIZE`, `CREDBL_RAG_SPARSE_TOP_K`, `CREDBL_RAG_HYBRID_ALPHA` (fusion weight).
+
+**Reranking:** set `CREDBL_RAG_RERANK=1` (alias: `CREDBL_RAG_RERANK_ENABLED`) to run LlamaIndex `SentenceTransformerRerank` after retrieval (requires `sentence-transformers` / PyTorch from the `worker` extra). Retrieves a larger candidate pool (`CREDBL_RAG_RETRIEVAL_CANDIDATES`, or `max(CREDBL_RAG_TOP_K, 20)` when unset), then keeps `CREDBL_RAG_FINAL_TOP_K` chunks (fallback: `CREDBL_RAG_MAX_CONTEXT_CHUNKS` / `CREDBL_RAG_TOP_K`). Optional: `CREDBL_RAG_RERANK_MODEL`, `CREDBL_RAG_RERANK_DEVICE`. With reranking enabled, cosine `CREDBL_RAG_SIMILARITY_CUTOFF` is skipped because scores come from the cross-encoder.
+
 ## Library usage
 
 ```python

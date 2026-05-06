@@ -11,9 +11,14 @@ import boto3
 from botocore.exceptions import ClientError
 from dotenv import load_dotenv
 from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
-from llama_index.vector_stores.qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 
+from credbl_ai_extract.backend.qdrant_document_chunks import ensure_ingestion_payload_indexes
+from credbl_ai_extract.backend.qdrant_vector_store_factory import (
+    build_qdrant_vector_store,
+    ensure_hybrid_qdrant_collection,
+    qdrant_hybrid_enabled,
+)
 from credbl_ai_extract.backend.s3_object_ingest import IngestionTerminalFailure, process_s3_object_for_qdrant
 from credbl_ai_extract.backend.worker_config import WorkerConfig, load_worker_config
 from credbl_ai_extract.logging_config import configure_credbl_logging
@@ -45,9 +50,12 @@ def run_worker() -> None:
 
     logger.info("Initializing Qdrant client for %s", config.vector_db_url)
     qdrant_client = _build_qdrant_client(config)
-    vector_store = QdrantVectorStore(
-        client=qdrant_client,
-        collection_name=config.vector_db_collection,
+    if qdrant_hybrid_enabled():
+        ensure_hybrid_qdrant_collection(qdrant_client, config.vector_db_collection)
+        ensure_ingestion_payload_indexes(qdrant_client, config.vector_db_collection)
+    vector_store = build_qdrant_vector_store(
+        qdrant_client,
+        config.vector_db_collection,
     )
     logger.info("Initializing Gemini embedding model %s", config.embedding_model)
     embed_model = _build_gemini_embedding_model(config)

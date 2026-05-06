@@ -1,4 +1,14 @@
-"""LlamaIndex + Qdrant retrieval and Gemini answering (context-only, no web tools)."""
+"""LlamaIndex + Qdrant retrieval and Gemini answering (context-only, no web tools).
+
+Hybrid retrieval (dense + sparse BM25 in Qdrant) is the default for both ingestion and query.
+Set ``CREDBL_QDRANT_HYBRID=0`` or ``CREDBL_RAG_HYBRID=0`` to opt into legacy dense-only behavior.
+Dense-only collections cannot gain sparse vectors in place—use a new collection and reindex when
+switching to hybrid.
+
+Reranking uses LlamaIndex ``SentenceTransformerRerank`` (cross-encoder). Tune
+``CREDBL_RAG_RETRIEVAL_CANDIDATES`` / ``CREDBL_RAG_FINAL_TOP_K`` vs ``CREDBL_RAG_TOP_K``; when
+reranking is on, similarity cutoff is skipped because scores are from the cross-encoder, not cosine.
+"""
 
 from __future__ import annotations
 
@@ -13,14 +23,20 @@ from typing import Any, Dict, List, Tuple
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from llama_index.core import PromptTemplate, VectorStoreIndex
 from llama_index.core.indices.vector_store import VectorIndexRetriever
+from llama_index.core.postprocessor import SentenceTransformerRerank
 from llama_index.core.prompts.prompt_type import PromptType
 from llama_index.core.vector_stores import FilterOperator, MetadataFilter, MetadataFilters
+from llama_index.core.vector_stores.types import VectorStoreQueryMode
 from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
 from llama_index.llms.google_genai import GoogleGenAI
-from llama_index.vector_stores.qdrant import QdrantVectorStore
+
 from credbl_ai_extract.backend.qdrant_document_chunks import (
     ensure_ingestion_payload_indexes,
     qdrant_client_from_env,
+)
+from credbl_ai_extract.backend.qdrant_vector_store_factory import (
+    build_qdrant_vector_store,
+    qdrant_hybrid_enabled,
 )
 from credbl_ai_extract.backend.metadata_ingestion import normalize_property_address
 
@@ -104,6 +120,7 @@ def clear_rag_cache() -> None:
     """Drop cached clients (e.g. after env change in tests)."""
     _cached_vector_index.cache_clear()
     _cached_retriever.cache_clear()
+    _cached_reranker.cache_clear()
 
 
 def _env_int(name: str, default: int) -> int:
@@ -113,7 +130,79 @@ def _env_int(name: str, default: int) -> int:
     return int(raw.strip())
 
 
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _rag_hybrid_requested() -> bool:
+    """True if query-time hybrid fusion is requested (default on; supports legacy *_ENABLED alias)."""
+    raw_h = os.getenv("CREDBL_RAG_HYBRID")
+    raw_e = os.getenv("CREDBL_RAG_HYBRID_ENABLED")
+    if raw_h is not None and raw_h.strip():
+        return raw_h.strip().lower() in {"1", "true", "yes", "on"}
+    if raw_e is not None and raw_e.strip():
+        return raw_e.strip().lower() in {"1", "true", "yes", "on"}
+    return True
+
+
+def _rag_rerank_requested() -> bool:
+    """True if cross-encoder reranking is requested (supports legacy *_ENABLED alias)."""
+    return _env_bool("CREDBL_RAG_RERANK", default=False) or _env_bool(
+        "CREDBL_RAG_RERANK_ENABLED", default=False
+    )
+
+
 MAX_HISTORY_TURNS = _env_int("CREDBL_RAG_MAX_HISTORY_TURNS", 16)
+
+
+def _final_context_top_n() -> int:
+    raw = os.getenv("CREDBL_RAG_FINAL_TOP_K", "").strip()
+    if raw:
+        return max(1, int(raw))
+    return _env_int("CREDBL_RAG_MAX_CONTEXT_CHUNKS", _env_int("CREDBL_RAG_TOP_K", 5))
+
+
+def _retrieval_similarity_top_k() -> int:
+    top_k = _env_int("CREDBL_RAG_TOP_K", 5)
+    if _rag_rerank_requested():
+        candidates_raw = os.getenv("CREDBL_RAG_RETRIEVAL_CANDIDATES", "").strip()
+        if candidates_raw:
+            return max(1, int(candidates_raw))
+        return max(top_k, 20)
+    return top_k
+
+
+def _rag_hybrid_query_mode() -> VectorStoreQueryMode:
+    if _rag_hybrid_requested() and qdrant_hybrid_enabled():
+        return VectorStoreQueryMode.HYBRID
+    if _rag_hybrid_requested() and not qdrant_hybrid_enabled():
+        logger.warning(
+            "RAG hybrid is on but CREDBL_QDRANT_HYBRID disables ingest hybrid; using dense-only retrieval."
+        )
+    return VectorStoreQueryMode.DEFAULT
+
+
+def _hybrid_alpha_or_none() -> float | None:
+    raw = os.getenv("CREDBL_RAG_HYBRID_ALPHA", "").strip()
+    if not raw:
+        return None
+    return float(raw)
+
+
+def _retriever_scope() -> tuple[Any, ...]:
+    """Env fingerprint for :func:`_cached_retriever` (change any of these => new retriever)."""
+    alpha_raw = os.getenv("CREDBL_RAG_HYBRID_ALPHA", "").strip()
+    return (
+        qdrant_hybrid_enabled(),
+        _rag_hybrid_requested(),
+        _retrieval_similarity_top_k(),
+        _env_int("CREDBL_RAG_SPARSE_TOP_K", 12),
+        alpha_raw,
+        _rag_rerank_requested(),
+    )
 
 
 def _build_embed_model() -> GoogleGenAIEmbedding:
@@ -181,18 +270,69 @@ def _cached_vector_index() -> VectorStoreIndex:
     logger.info("Building RAG vector index (collection=%s, one-time per process).", collection)
     qdrant = qdrant_client_from_env()
     ensure_ingestion_payload_indexes(qdrant, collection)
-    vector_store = QdrantVectorStore(client=qdrant, collection_name=collection)
+    vector_store = build_qdrant_vector_store(qdrant, collection)
     embed_model = _build_embed_model()
     return VectorStoreIndex.from_vector_store(vector_store, embed_model=embed_model)
 
 
+def _vector_retriever_for_mode(
+    org_id: str,
+    property_ids_csv: str,
+    property_id: str,
+    property_address: str,
+    query_mode: VectorStoreQueryMode,
+) -> VectorIndexRetriever:
+    """Build a retriever (uncached) for the given Qdrant query mode."""
+    index = _cached_vector_index()
+    similarity_top_k = _retrieval_similarity_top_k()
+    property_ids = [v for v in property_ids_csv.split(",") if v]
+    filters = _metadata_filters_for_scope(
+        org_id,
+        property_ids=property_ids or None,
+        property_id=property_id or None,
+        property_address=property_address or None,
+    )
+    kwargs: Dict[str, Any] = dict(
+        index=index,
+        similarity_top_k=similarity_top_k,
+        filters=filters,
+        vector_store_query_mode=query_mode,
+    )
+    if query_mode == VectorStoreQueryMode.HYBRID:
+        kwargs["sparse_top_k"] = _env_int("CREDBL_RAG_SPARSE_TOP_K", 12)
+        alpha = _hybrid_alpha_or_none()
+        if alpha is not None:
+            kwargs["alpha"] = alpha
+    logger.info(
+        "VectorIndexRetriever query_mode=%s similarity_top_k=%s sparse_top_k=%s",
+        query_mode.value,
+        similarity_top_k,
+        kwargs.get("sparse_top_k", "-"),
+    )
+    return VectorIndexRetriever(**kwargs)
+
+
+@lru_cache(maxsize=8)
+def _cached_reranker(top_n: int, model: str, device_key: str) -> SentenceTransformerRerank:
+    kwargs: Dict[str, Any] = {
+        "top_n": top_n,
+        "model": model,
+        "trust_remote_code": True,
+    }
+    if device_key:
+        kwargs["device"] = device_key
+    return SentenceTransformerRerank(**kwargs)
+
+
 @lru_cache(maxsize=256)
 def _cached_retriever(
+    scope: tuple[Any, ...],
     org_id: str,
     property_ids_csv: str = "",
     property_id: str = "",
     property_address: str = "",
 ) -> VectorIndexRetriever:
+    _ = scope  # cache key only; retriever built from current env via helpers in this function
     logger.info(
         "Building VectorIndexRetriever for org_id=%s property_ids=%s property_id=%s property_address=%s",
         org_id,
@@ -200,18 +340,12 @@ def _cached_retriever(
         property_id or "-",
         property_address or "-",
     )
-    index = _cached_vector_index()
-    top_k = _env_int("CREDBL_RAG_TOP_K", 5)
-    property_ids = [v for v in property_ids_csv.split(",") if v]
-    return VectorIndexRetriever(
-        index=index,
-        similarity_top_k=top_k,
-        filters=_metadata_filters_for_scope(
-            org_id,
-            property_ids=property_ids or None,
-            property_id=property_id or None,
-            property_address=property_address or None,
-        ),
+    return _vector_retriever_for_mode(
+        org_id,
+        property_ids_csv,
+        property_id,
+        property_address,
+        _rag_hybrid_query_mode(),
     )
 
 
@@ -237,13 +371,6 @@ def _build_query_with_history(prompt: str, chat_history: List[BaseMessage] | Non
     lines.append("")
     lines.append(f"Current user question: {clean_prompt}")
     return "\n".join(lines).strip()
-
-
-def _env_bool(name: str, default: bool = False) -> bool:
-    raw = os.getenv(name)
-    if raw is None:
-        return default
-    return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _completion_text(response: Any) -> str:
@@ -468,16 +595,22 @@ def _normalize_source_metadata(metadata: Dict[str, Any]) -> Dict[str, Any]:
     return normalized
 
 
-def _filter_nodes(nodes: List[Any]) -> List[Any]:
+def _filter_nodes(
+    nodes: List[Any],
+    *,
+    apply_similarity_cutoff: bool = True,
+    max_chunks_override: int | None = None,
+) -> List[Any]:
     cutoff = float(os.getenv("CREDBL_RAG_SIMILARITY_CUTOFF", "0.65"))
     dedupe = _env_bool("CREDBL_RAG_DEDUPE", default=True)
-    max_chunks = _env_int("CREDBL_RAG_MAX_CONTEXT_CHUNKS", _env_int("CREDBL_RAG_TOP_K", 5))
+    default_max = _env_int("CREDBL_RAG_MAX_CONTEXT_CHUNKS", _env_int("CREDBL_RAG_TOP_K", 5))
+    max_chunks = max_chunks_override if max_chunks_override is not None else default_max
     seen: set[str] = set()
     filtered: List[Any] = []
 
     for node_with_score in nodes:
         score = getattr(node_with_score, "score", None)
-        if score is not None and score < cutoff:
+        if apply_similarity_cutoff and score is not None and score < cutoff:
             continue
         text = _node_text(node_with_score).strip()
         if not text:
@@ -502,13 +635,20 @@ def _retrieve_nodes_for_queries(
     property_address: str | None = None,
 ) -> List[Any]:
     sorted_property_ids = sorted({p.strip() for p in (property_ids or []) if p.strip()})
+    scope = _retriever_scope()
     retriever = _cached_retriever(
+        scope,
         org_id,
         property_ids_csv=",".join(sorted_property_ids),
         property_id=property_id or "",
         property_address=property_address or "",
     )
     retrieved: List[Any] = []
+    hybrid_fallback_available = _rag_hybrid_query_mode() == VectorStoreQueryMode.HYBRID
+    ids_csv = ",".join(sorted_property_ids)
+    pid = property_id or ""
+    paddr = property_address or ""
+
     for query in retrieval_queries:
         logger.info(
             "RAG retrieval dispatch org=%s property_ids=%s property_id=%s property_address=%s query=%r",
@@ -520,9 +660,61 @@ def _retrieve_nodes_for_queries(
         )
         try:
             retrieved.extend(retriever.retrieve(query))
-        except Exception:  # pragma: no cover
+        except Exception as exc:
+            if hybrid_fallback_available:
+                logger.warning(
+                    "Hybrid RAG retrieval failed (%s); retrying all retrieval queries with dense-only "
+                    "vectors. Reindex with hybrid enabled or set CREDBL_RAG_HYBRID=0.",
+                    exc,
+                    exc_info=True,
+                )
+                retriever = _vector_retriever_for_mode(
+                    org_id,
+                    ids_csv,
+                    pid,
+                    paddr,
+                    VectorStoreQueryMode.DEFAULT,
+                )
+                hybrid_fallback_available = False
+                retrieved.clear()
+                for q2 in retrieval_queries:
+                    logger.info(
+                        "RAG retrieval dispatch (dense fallback) org=%s query=%r",
+                        org_id,
+                        q2,
+                    )
+                    try:
+                        retrieved.extend(retriever.retrieve(q2))
+                    except Exception:  # pragma: no cover
+                        logger.exception("RAG retrieval failed for one query variant (dense fallback)")
+                break
             logger.exception("RAG retrieval failed for one query variant")
-    return _filter_nodes(retrieved)
+
+    use_rerank = _rag_rerank_requested()
+    if use_rerank and retrieved:
+        top_n = _final_context_top_n()
+        model = os.getenv(
+            "CREDBL_RAG_RERANK_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2"
+        ).strip()
+        device_key = os.getenv("CREDBL_RAG_RERANK_DEVICE", "").strip()
+        rerank_query = retrieval_queries[0] if retrieval_queries else ""
+        try:
+            rr = _cached_reranker(top_n, model, device_key)
+            retrieved = rr.postprocess_nodes(retrieved, query_str=rerank_query)
+        except ImportError as exc:
+            logger.warning(
+                "RAG rerank skipped; install optional deps (pip install -e '.[worker]'): %s",
+                exc,
+            )
+        except Exception:  # pragma: no cover
+            logger.exception("RAG rerank failed; using unranked retrieval results")
+
+    max_override = _final_context_top_n() if use_rerank else None
+    return _filter_nodes(
+        retrieved,
+        apply_similarity_cutoff=not use_rerank,
+        max_chunks_override=max_override,
+    )
 
 
 def _format_context_from_nodes(nodes: List[Any]) -> str:
@@ -566,78 +758,112 @@ def _run_query_with_history(payload: Dict[str, Any]) -> Dict[str, Any]:
     if not oid:
         raise RuntimeError("Missing RAG org scope (org_id).")
 
-    retrieval_queries = _build_retrieval_queries(prompt, chat_history)
-    answer_query_text = _build_query_with_history(prompt, chat_history)
-    scope_property_ids, scope_property_address = _resolve_property_scope(
-        prompt,
-        chat_history,
-        [str(v).strip() for v in (payload.get("property_ids") or []) if str(v).strip()],
-        str(payload.get("property_id") or "").strip() or None,
-        str(payload.get("property_address") or "").strip() or None,
-    )
+    retrieval_queries: List[str] = []
+    scope_property_ids: List[str] = []
+    scope_property_address: str | None = None
+    nodes: List[Any] = []
+    stage = "build_queries"
 
-    logger.info(
-        "RAG query start org=%s prompt_chars=%d retrieval_queries=%d history_turns_cap=%d property_ids=%s property_address=%s",
-        oid,
-        len(prompt),
-        len(retrieval_queries),
-        min(len(chat_history or []), MAX_HISTORY_TURNS),
-        ",".join(scope_property_ids or []) or "-",
-        scope_property_address or "-",
-    )
-    nodes = _retrieve_nodes_for_queries(
-        oid,
-        retrieval_queries,
-        property_ids=scope_property_ids,
-        property_address=scope_property_address,
-    )
-
-    sources: List[Dict[str, Any]] = []
-    for ns in nodes:
-        sources.append(
-            {
-                "text": _node_text(ns),
-                "score": getattr(ns, "score", None),
-                "metadata": _normalize_source_metadata(_node_metadata(ns)),
-            }
+    try:
+        retrieval_queries = _build_retrieval_queries(prompt, chat_history)
+        answer_query_text = _build_query_with_history(prompt, chat_history)
+        scope_property_ids, scope_property_address = _resolve_property_scope(
+            prompt,
+            chat_history,
+            [str(v).strip() for v in (payload.get("property_ids") or []) if str(v).strip()],
+            str(payload.get("property_id") or "").strip() or None,
+            str(payload.get("property_address") or "").strip() or None,
         )
-    # Log concise source scope summary for retrieval debugging.
-    source_scope_summary = [
-        {
-            "property_id": str(s.get("metadata", {}).get("property_id") or "-"),
-            "property_address": str(s.get("metadata", {}).get("property_address") or "-"),
-            "object_id": str(s.get("metadata", {}).get("object_id") or "-"),
-            "is_table": bool(s.get("metadata", {}).get("is_table")),
-            "has_table_df": bool(s.get("metadata", {}).get("table_df")),
-            "used_table_text_fallback": _table_text_fallback_used(ns),
+
+        logger.info(
+            "RAG query start org=%s prompt_chars=%d retrieval_queries=%d history_turns_cap=%d "
+            "property_ids=%s property_address=%s",
+            oid,
+            len(prompt),
+            len(retrieval_queries),
+            min(len(chat_history or []), MAX_HISTORY_TURNS),
+            ",".join(scope_property_ids or []) or "-",
+            scope_property_address or "-",
+        )
+
+        stage = "retrieve_nodes"
+        logger.info(
+            "RAG stage start stage=%s org=%s retrieval_queries=%d",
+            stage,
+            oid,
+            len(retrieval_queries),
+        )
+        nodes = _retrieve_nodes_for_queries(
+            oid,
+            retrieval_queries,
+            property_ids=scope_property_ids,
+            property_address=scope_property_address,
+        )
+        logger.info("RAG stage done stage=%s org=%s source_nodes=%d", stage, oid, len(nodes))
+
+        sources: List[Dict[str, Any]] = []
+        for ns in nodes:
+            sources.append(
+                {
+                    "text": _node_text(ns),
+                    "score": getattr(ns, "score", None),
+                    "metadata": _normalize_source_metadata(_node_metadata(ns)),
+                }
+            )
+        # Log concise source scope summary for retrieval debugging.
+        source_scope_summary = [
+            {
+                "property_id": str(s.get("metadata", {}).get("property_id") or "-"),
+                "property_address": str(s.get("metadata", {}).get("property_address") or "-"),
+                "object_id": str(s.get("metadata", {}).get("object_id") or "-"),
+                "is_table": bool(s.get("metadata", {}).get("is_table")),
+                "has_table_df": bool(s.get("metadata", {}).get("table_df")),
+                "used_table_text_fallback": _table_text_fallback_used(ns),
+            }
+            for s, ns in zip(sources[:5], nodes[:5])
+        ]
+        logger.info(
+            "RAG retrieved source scope org=%s requested_property_ids=%s requested_property_address=%s sample=%s",
+            oid,
+            ",".join(scope_property_ids or []) or "-",
+            scope_property_address or "-",
+            source_scope_summary,
+        )
+        if not nodes:
+            logger.info("RAG query has zero source nodes org=%s after filtering", oid)
+            return {"answer": EMPTY_CONTEXT_ANSWER, "sources": []}
+
+        stage = "llm_completion"
+        logger.info("RAG stage start stage=%s org=%s source_nodes=%d", stage, oid, len(nodes))
+        llm = _build_chat_llm()
+        answer_prompt = STRICT_CONTEXT_QA_PROMPT.format(
+            context_str=_format_context_from_nodes(nodes),
+            query_str=answer_query_text,
+        )
+        answer = _completion_text(llm.complete(answer_prompt))
+        logger.info("RAG stage done stage=%s org=%s answer_chars=%d", stage, oid, len(answer))
+
+        logger.info(
+            "RAG query done org=%s source_nodes=%d answer_chars=%d",
+            oid,
+            len(sources),
+            len(answer),
+        )
+        return {
+            "answer": answer,
+            "sources": sources,
         }
-        for s, ns in zip(sources[:5], nodes[:5])
-    ]
-    logger.info(
-        "RAG retrieved source scope org=%s requested_property_ids=%s requested_property_address=%s sample=%s",
-        oid,
-        ",".join(scope_property_ids or []) or "-",
-        scope_property_address or "-",
-        source_scope_summary,
-    )
-    if not nodes:
-        logger.info("RAG query has zero source nodes org=%s after filtering", oid)
-        return {"answer": EMPTY_CONTEXT_ANSWER, "sources": []}
-
-    llm = _build_chat_llm()
-    answer_prompt = STRICT_CONTEXT_QA_PROMPT.format(
-        context_str=_format_context_from_nodes(nodes),
-        query_str=answer_query_text,
-    )
-    answer = _completion_text(llm.complete(answer_prompt))
-
-    logger.info(
-        "RAG query done org=%s source_nodes=%d answer_chars=%d",
-        oid,
-        len(sources),
-        len(answer),
-    )
-    return {
-        "answer": answer,
-        "sources": sources,
-    }
+    except Exception as exc:
+        logger.exception(
+            "RAG pipeline failure stage=%s org=%s retrieval_queries=%d source_nodes=%d "
+            "property_ids=%s property_address=%s exc_type=%s exc_message=%s",
+            stage,
+            oid,
+            len(retrieval_queries),
+            len(nodes),
+            ",".join(scope_property_ids or []) or "-",
+            scope_property_address or "-",
+            type(exc).__name__,
+            str(exc),
+        )
+        raise
