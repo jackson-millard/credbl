@@ -45,6 +45,7 @@ def test_process_s3_object_failure_after_upsert_attempt_cleans_and_marks_failed(
             "credbl_ai_extract.backend.s3_object_ingest.parse_upload_metadata_from_s3_metadata",
             return_value=SimpleNamespace(upload_file_name=None),
         ),
+        patch("credbl_ai_extract.backend.s3_object_ingest.qdrant_hybrid_enabled", return_value=False),
         patch("credbl_ai_extract.backend.s3_object_ingest.fetch_upload_file_name_sync", return_value=None),
         patch(
             "credbl_ai_extract.backend.s3_object_ingest.normalized_document_metadata_from_upload",
@@ -94,6 +95,7 @@ def test_process_s3_object_success_marks_completed() -> None:
             "credbl_ai_extract.backend.s3_object_ingest.parse_upload_metadata_from_s3_metadata",
             return_value=SimpleNamespace(upload_file_name=None),
         ),
+        patch("credbl_ai_extract.backend.s3_object_ingest.qdrant_hybrid_enabled", return_value=False),
         patch("credbl_ai_extract.backend.s3_object_ingest.fetch_upload_file_name_sync", return_value=None),
         patch(
             "credbl_ai_extract.backend.s3_object_ingest.normalized_document_metadata_from_upload",
@@ -119,3 +121,90 @@ def test_process_s3_object_success_marks_completed() -> None:
     assert update_mock.call_args.kwargs["ingestion_status"] == "completed"
     assert update_mock.call_args.kwargs["ingestion_error"] is None
     assert update_mock.call_args.kwargs["ingestion_error_code"] is None
+
+
+def test_process_s3_object_hybrid_schema_mismatch_marks_failed_with_specific_code() -> None:
+    s3_client = _FakeS3Client(
+        {
+            "org-id": "org_test",
+            "upload-id": "8b3e56ef-d640-4d2d-a68c-7f5c79e87f3e",
+            "document-type": "offering_memorandum",
+            "content-sha256": "0a71eb8a4ecf9f6de53f2f35f2d333e6885dd55831ecf6328802f4f0cf8575f1",
+        }
+    )
+    config = SimpleNamespace(llama_parse_result_type="markdown", vector_db_collection="credbl_doc_chunks")
+
+    with (
+        patch("credbl_ai_extract.backend.s3_object_ingest.get_document_type", return_value=SimpleNamespace(key="offering_memorandum")),
+        patch(
+            "credbl_ai_extract.backend.s3_object_ingest.parse_upload_metadata_from_s3_metadata",
+            return_value=SimpleNamespace(upload_file_name=None),
+        ),
+        patch("credbl_ai_extract.backend.s3_object_ingest.qdrant_hybrid_enabled", return_value=True),
+        patch(
+            "credbl_ai_extract.backend.s3_object_ingest.assert_qdrant_hybrid_collection_ready",
+            side_effect=RuntimeError("Qdrant hybrid collection schema mismatch"),
+        ),
+        patch("credbl_ai_extract.backend.s3_object_ingest.update_upload_ingestion_sync", return_value=True) as update_mock,
+    ):
+        with pytest.raises(IngestionTerminalFailure):
+            process_s3_object_for_qdrant(
+                s3_client=s3_client,
+                config=config,
+                embed_model=SimpleNamespace(),
+                vector_store=SimpleNamespace(),
+                bucket="credbl-dev-credbl-pdf-bucket",
+                key="uploads/org_test/offering_memorandum/file.pdf",
+            )
+
+    update_mock.assert_called_once()
+    assert update_mock.call_args.kwargs["ingestion_status"] == "failed"
+    assert update_mock.call_args.kwargs["ingestion_error_code"] == "qdrant_vector_schema_mismatch"
+
+
+def test_process_s3_object_completed_status_write_failure_does_not_mark_failed() -> None:
+    s3_client = _FakeS3Client(
+        {
+            "org-id": "org_test",
+            "upload-id": "63ed4294-f6f0-45d1-ad89-16fd9188be14",
+            "document-type": "offering_memorandum",
+            "content-sha256": "9f7a83c3ba2df8db346f15f7e6539f44a9f37dbf2f5d4f24f745f0506fae31ec",
+        }
+    )
+    config = SimpleNamespace(llama_parse_result_type="markdown", vector_db_collection="credbl_doc_chunks")
+
+    with (
+        patch("credbl_ai_extract.backend.s3_object_ingest.get_document_type", return_value=SimpleNamespace(key="offering_memorandum")),
+        patch(
+            "credbl_ai_extract.backend.s3_object_ingest.parse_upload_metadata_from_s3_metadata",
+            return_value=SimpleNamespace(upload_file_name=None),
+        ),
+        patch("credbl_ai_extract.backend.s3_object_ingest.qdrant_hybrid_enabled", return_value=False),
+        patch("credbl_ai_extract.backend.s3_object_ingest.fetch_upload_file_name_sync", return_value=None),
+        patch(
+            "credbl_ai_extract.backend.s3_object_ingest.normalized_document_metadata_from_upload",
+            return_value=SimpleNamespace(),
+        ),
+        patch(
+            "credbl_ai_extract.backend.s3_object_ingest.pdf_bytes_to_markdown_documents",
+            return_value=[SimpleNamespace(text="doc")],
+        ),
+        patch("credbl_ai_extract.backend.s3_object_ingest.ingest_markdown_documents_to_qdrant", return_value=3),
+        patch(
+            "credbl_ai_extract.backend.s3_object_ingest.update_upload_ingestion_sync",
+            side_effect=RuntimeError("db write failed"),
+        ) as update_mock,
+        patch("credbl_ai_extract.backend.s3_object_ingest._persist_ingestion_failure") as persist_mock,
+    ):
+        with pytest.raises(IngestionTerminalFailure):
+            process_s3_object_for_qdrant(
+                s3_client=s3_client,
+                config=config,
+                embed_model=SimpleNamespace(),
+                vector_store=SimpleNamespace(),
+                bucket="credbl-dev-credbl-pdf-bucket",
+                key="uploads/org_test/offering_memorandum/file.pdf",
+            )
+
+    update_mock.assert_called_once()
+    persist_mock.assert_not_called()

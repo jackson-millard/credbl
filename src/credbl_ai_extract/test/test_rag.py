@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
@@ -10,6 +10,23 @@ from langchain_core.messages import AIMessage, HumanMessage
 pytest.importorskip("llama_index")
 
 from credbl_ai_extract.backend import rag
+
+
+def test_rag_hybrid_requested_defaults_true(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CREDBL_RAG_HYBRID", raising=False)
+    monkeypatch.delenv("CREDBL_RAG_HYBRID_ENABLED", raising=False)
+    assert rag._rag_hybrid_requested() is True
+
+
+def test_rag_hybrid_requested_explicit_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CREDBL_RAG_HYBRID", "0")
+    assert rag._rag_hybrid_requested() is False
+
+
+def test_rag_hybrid_requested_enabled_alias(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CREDBL_RAG_HYBRID", raising=False)
+    monkeypatch.setenv("CREDBL_RAG_HYBRID_ENABLED", "1")
+    assert rag._rag_hybrid_requested() is True
 
 
 @dataclass
@@ -326,6 +343,46 @@ def test_citation_tag_falls_back_to_chunk_when_page_unknown() -> None:
         chunk_index=5,
     )
     assert tag == "[Chunk 5]"
+
+
+def test_retrieve_nodes_rerank_uses_first_query_and_postprocess(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CREDBL_RAG_RERANK", "1")
+    monkeypatch.setenv("CREDBL_RAG_FINAL_TOP_K", "5")
+    rag.clear_rag_cache()
+    node = _FakeNodeWithScore(node=_FakeNode(text="chunk body", metadata={}), score=0.9)
+    captured: dict[str, str | None] = {}
+
+    class _FakeRerank:
+        def postprocess_nodes(self, nodes, query_str=None, query_bundle=None):
+            captured["query_str"] = query_str
+            return nodes
+
+    fake_retriever = MagicMock()
+    fake_retriever.retrieve.return_value = [node]
+
+    with patch.object(rag, "_cached_retriever", return_value=fake_retriever):
+        with patch.object(rag, "_cached_reranker", return_value=_FakeRerank()):
+            out = rag._retrieve_nodes_for_queries(
+                "org_1",
+                ["condensed query", "raw query"],
+                property_id="prop_z",
+            )
+
+    assert captured.get("query_str") == "condensed query"
+    assert len(out) == 1
+
+
+def test_filter_nodes_skips_similarity_cutoff_when_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CREDBL_RAG_SIMILARITY_CUTOFF", "0.5")
+    hi = _FakeNodeWithScore(node=_FakeNode(text="a", metadata={}), score=0.1)
+    lo = _FakeNodeWithScore(node=_FakeNode(text="b", metadata={}), score=0.9)
+    kept = rag._filter_nodes([hi, lo], apply_similarity_cutoff=False)
+    texts = [rag._node_text(n) for n in kept]
+    assert "a" in texts and "b" in texts
 
 
 def test_normalize_source_metadata_skips_hash_pdf_display_name() -> None:

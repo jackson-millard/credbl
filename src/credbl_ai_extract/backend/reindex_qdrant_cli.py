@@ -23,7 +23,6 @@ from typing import Sequence
 import boto3
 from dotenv import load_dotenv
 from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
-from llama_index.vector_stores.qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -33,6 +32,11 @@ from credbl_ai_extract.backend.db.session import database_url_async
 from credbl_ai_extract.backend.qdrant_document_chunks import (
     delete_chunks_for_s3_object,
     ensure_ingestion_payload_indexes,
+)
+from credbl_ai_extract.backend.qdrant_vector_store_factory import (
+    build_qdrant_vector_store,
+    ensure_hybrid_qdrant_collection,
+    qdrant_hybrid_enabled,
 )
 from credbl_ai_extract.backend.s3_object_ingest import IngestionTerminalFailure, process_s3_object_for_qdrant
 from credbl_ai_extract.backend.utils import aws_region_from_env, s3_bucket_from_env
@@ -141,13 +145,11 @@ async def _async_main(args: argparse.Namespace) -> int:
     session_boto = _build_boto3_session(config)
     s3_client = session_boto.client("s3", region_name=config.aws_region or aws_region_from_env())
     qdrant = _build_qdrant_client(config)
-    vector_store = QdrantVectorStore(
-        client=qdrant,
-        collection_name=config.vector_db_collection,
-    )
-    embed_model = _build_gemini_embedding_model(config)
-
+    if qdrant_hybrid_enabled():
+        ensure_hybrid_qdrant_collection(qdrant, config.vector_db_collection)
     ensure_ingestion_payload_indexes(qdrant, config.vector_db_collection)
+    vector_store = build_qdrant_vector_store(qdrant, config.vector_db_collection)
+    embed_model = _build_gemini_embedding_model(config)
 
     for row in rows:
         key = row.s3_key

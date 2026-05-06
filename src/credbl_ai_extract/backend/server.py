@@ -49,7 +49,26 @@ load_dotenv()
 
 configure_credbl_logging()
 logger = logging.getLogger(__name__)
-REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _find_alembic_config_dir() -> Path:
+    """Directory containing alembic.ini: walk up from this module, then try cwd.
+
+    Fixed `parents[N]` only works for a source layout; an installed package under
+    site-packages would resolve the wrong path.
+    """
+    start = Path(__file__).resolve().parent
+    for directory in (start, *start.parents):
+        if (directory / "alembic.ini").is_file():
+            return directory
+    cwd = Path.cwd().resolve()
+    if (cwd / "alembic.ini").is_file():
+        return cwd
+    raise RuntimeError(
+        "Could not find alembic.ini. Run uvicorn from the project root, or use "
+        "`pip install -e .` so the package resolves next to the repo copy."
+    )
+
 
 class AskRequest(BaseModel):
     prompt: str = Field(..., min_length=1, max_length=16000)
@@ -119,6 +138,14 @@ async def lifespan(app: FastAPI):
             raise
         logger.info("Alembic migrations completed.")
     await init_db()
+    try:
+        await asyncio.to_thread(_ensure_qdrant_hybrid_collection_at_startup)
+    except Exception:
+        logger.exception(
+            "Qdrant hybrid bootstrap failed; startup aborted. "
+            "Check CREDBL_VECTORDB_URL, collection env, and CREDBL_QDRANT_DENSE_VECTOR_SIZE / GEMINI_API_KEY."
+        )
+        raise
     if env_bool("CREDBL_START_WORKER_WITH_SERVER", default=True):
         worker_thread = threading.Thread(
             target=_run_worker_entrypoint,
@@ -481,7 +508,18 @@ async def api_ask(
         )
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:  # pragma: no cover
-        logger.exception("RAG query failed")
+        logger.exception(
+            "RAG query failed org=%s user=%s conversation_id=%s prompt_chars=%d history_len=%d "
+            "property_ids_count=%d exc_type=%s exc_message=%s",
+            org_id,
+            user_id,
+            body.conversation_id,
+            len(body.prompt or ""),
+            len(history),
+            len(property_ids),
+            type(exc).__name__,
+            str(exc),
+        )
         raise HTTPException(status_code=500, detail="RAG query failed.") from exc
 
     answer = raw.get("answer", "")
@@ -605,6 +643,7 @@ async def _upload_pdf(
     row: TenantUpload | None = None
     digest: str | None = None
     s3_key: str | None = None
+    request_id = request_id_var.get() or "-"
     try:
         upload_meta = UploadMetadataInput(
             property_address=property_address,
@@ -667,6 +706,7 @@ async def _upload_pdf(
                     status_code=409,
                     content={
                         "detail": "This file was already uploaded (same content).",
+                        "request_id": request_id,
                         "s3_key": dup.s3_key,
                         "upload_id": str(dup.id),
                         "ingestion_status": dup.ingestion_status,
@@ -685,6 +725,7 @@ async def _upload_pdf(
                     status_code=409,
                     content={
                         "detail": "This file is already being processed. Check back shortly.",
+                        "request_id": request_id,
                         "s3_key": dup.s3_key,
                         "upload_id": str(dup.id),
                         "ingestion_status": dup.ingestion_status,
@@ -753,6 +794,7 @@ async def _upload_pdf(
                         status_code=409,
                         content={
                             "detail": "This file was already uploaded (same content).",
+                            "request_id": request_id,
                             "s3_key": dup2.s3_key,
                             "upload_id": str(dup2.id),
                             "ingestion_status": dup2.ingestion_status,
@@ -771,6 +813,7 @@ async def _upload_pdf(
                         status_code=409,
                         content={
                             "detail": "This file is already being processed. Check back shortly.",
+                            "request_id": request_id,
                             "s3_key": dup2.s3_key,
                             "upload_id": str(dup2.id),
                             "ingestion_status": dup2.ingestion_status,
@@ -832,7 +875,7 @@ async def _upload_pdf(
         raise
     except ClientError as e:
         logger.error("upload_pdf s3_client_error org=%s error=%s", org_id, e)
-        return JSONResponse(status_code=502, content={"error": str(e)})
+        return JSONResponse(status_code=502, content={"error": str(e), "request_id": request_id})
     except KeyError as e:
         logger.warning("upload_pdf bad_request org=%s detail=%s", org_id, e)
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -852,6 +895,7 @@ async def _upload_pdf(
     return JSONResponse(
         content={
             "message": "Upload successful",
+            "request_id": request_id,
             "s3_key": s3_key,
             "content_sha256": digest,
             "upload_id": str(row.id),
@@ -860,6 +904,27 @@ async def _upload_pdf(
             "ingestion_error_code": row.ingestion_error_code,
         }
     )
+
+
+def _ensure_qdrant_hybrid_collection_at_startup() -> None:
+    """Create hybrid Qdrant collection when missing; ensure payload indexes (matches worker/reindex)."""
+    from credbl_ai_extract.backend.qdrant_document_chunks import (
+        ensure_ingestion_payload_indexes,
+        qdrant_client_from_env,
+    )
+    from credbl_ai_extract.backend.qdrant_vector_store_factory import (
+        ensure_hybrid_qdrant_collection,
+        qdrant_hybrid_enabled,
+    )
+
+    if not qdrant_hybrid_enabled():
+        return
+    collection = os.getenv("CREDBL_VECTORDB_COLLECTION", "credbl_doc_chunks").strip()
+    if not collection:
+        return
+    client = qdrant_client_from_env()
+    ensure_hybrid_qdrant_collection(client, collection)
+    ensure_ingestion_payload_indexes(client, collection)
 
 
 def _run_worker_entrypoint() -> None:
@@ -875,7 +940,7 @@ def _run_worker_entrypoint() -> None:
 
 def _run_alembic_migrations() -> None:
     """Apply Alembic migrations on API startup."""
-    alembic_ini = REPO_ROOT / "alembic.ini"
+    alembic_ini = _find_alembic_config_dir() / "alembic.ini"
     if not alembic_ini.exists():
         raise RuntimeError(f"Missing Alembic config: {alembic_ini}")
     cfg = Config(str(alembic_ini))

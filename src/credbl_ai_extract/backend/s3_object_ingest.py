@@ -19,6 +19,10 @@ from credbl_ai_extract.backend.metadata_ingestion import (
     parse_upload_metadata_from_s3_metadata,
 )
 from credbl_ai_extract.backend.qdrant_document_chunks import delete_chunks_for_s3_object, qdrant_client_from_env
+from credbl_ai_extract.backend.qdrant_vector_store_factory import (
+    assert_qdrant_hybrid_collection_ready,
+    qdrant_hybrid_enabled,
+)
 from credbl_ai_extract.backend.worker_config import WorkerConfig
 from credbl_ai_extract.backend.workerFunctions.markdown_ingester import ingest_markdown_documents_to_qdrant
 from credbl_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
@@ -53,6 +57,16 @@ def _parse_upload_uuid(metadata: Dict[str, str]) -> Optional[uuid.UUID]:
 
 
 def _classify_ingestion_exception(exc: BaseException) -> tuple[str, str]:
+    msg = str(exc)
+    if "Not existing vector name" in msg or "Qdrant hybrid collection schema mismatch" in msg:
+        return (
+            "qdrant_vector_schema_mismatch",
+            (
+                "Qdrant vector schema mismatch. The collection does not expose the expected "
+                "vector names for current hybrid settings. Recreate/reindex the collection or "
+                "set CREDBL_QDRANT_HYBRID=0 for legacy dense-only mode."
+            ),
+        )
     if _is_rate_limit_error(exc):
         return (
             "rate_limited",
@@ -143,6 +157,8 @@ def process_s3_object_for_qdrant(
         )
 
     upsert_attempted = False
+    upsert_completed = False
+    object_id = f"s3://{bucket}/{key}"
     try:
         doc_type_key = _document_type_from_key_or_metadata(key, metadata)
         doc_type: DocumentType = get_document_type(doc_type_key)
@@ -151,6 +167,12 @@ def process_s3_object_for_qdrant(
         if not org_id:
             raise RuntimeError(
                 f"Missing org-id in S3 metadata for s3://{bucket}/{key} (required for Qdrant scope)."
+            )
+
+        if qdrant_hybrid_enabled():
+            assert_qdrant_hybrid_collection_ready(
+                qdrant_client_from_env(),
+                config.vector_db_collection,
             )
 
         documents = pdf_bytes_to_markdown_documents(
@@ -187,7 +209,6 @@ def process_s3_object_for_qdrant(
             upload_file_name=upload_display_name,
         )
 
-        object_id = f"s3://{bucket}/{key}"
         upsert_attempted = True
         n = ingest_markdown_documents_to_qdrant(
             documents,
@@ -200,27 +221,50 @@ def process_s3_object_for_qdrant(
             embed_model=embed_model,
             vector_store=vector_store,
         )
+        upsert_completed = True
         logger.info("Stored %s chunks for '%s'.", n, object_id)
 
-        updated = update_upload_ingestion_sync(
-            upload_id=upload_uuid,
-            org_id=org_id,
-            content_sha256=content_sha256,
-            ingestion_status="completed",
-            ingestion_error=None,
-            ingestion_error_code=None,
-        )
-        logger.info(
-            "ingestion_status_transition pending_to_completed org=%s upload_id=%s updated=%s chunks=%s",
-            org_id,
-            upload_uuid,
-            updated,
-            n,
-        )
+        try:
+            updated = update_upload_ingestion_sync(
+                upload_id=upload_uuid,
+                org_id=org_id,
+                content_sha256=content_sha256,
+                ingestion_status="completed",
+                ingestion_error=None,
+                ingestion_error_code=None,
+            )
+            logger.info(
+                "ingestion_status_transition pending_to_completed org=%s upload_id=%s updated=%s chunks=%s",
+                org_id,
+                upload_uuid,
+                updated,
+                n,
+            )
+        except Exception:
+            # Keep vectors and preserve completed ingest semantics; do not backfill as failed.
+            logger.exception(
+                "ingestion_status_transition pending_to_completed_failed org=%s upload_id=%s object_id=%s "
+                "chunks=%s",
+                org_id,
+                upload_uuid,
+                object_id,
+                n,
+            )
+            raise IngestionTerminalFailure()
     except IngestionTerminalFailure:
         raise
     except Exception as e:
         code, msg = _classify_ingestion_exception(e)
+        if upsert_completed:
+            logger.warning(
+                "ingestion_post_upsert_exception org=%s upload_id=%s object_id=%s code=%s message=%s",
+                org_id or "-",
+                upload_uuid,
+                object_id,
+                code,
+                msg,
+            )
+            raise IngestionTerminalFailure() from e
         if upsert_attempted and org_id:
             try:
                 _cleanup_partial_vectors(config=config, org_id=org_id, bucket=bucket, key=key)

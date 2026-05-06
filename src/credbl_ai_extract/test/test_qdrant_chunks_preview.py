@@ -6,6 +6,10 @@ Examples::
 
     PYTHONPATH=src pytest src/credbl_ai_extract/test/test_qdrant_chunks_preview.py -m integration -s \\
         --markdown /path/to/file.md
+
+    PYTHONPATH=src pytest ... -m integration -s \\
+        --markdown /path/to/file.md \\
+        --chunk-preview-out ./scratch/chunks.txt
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ from pathlib import Path
 
 import pytest
 from llama_index.core import Document
+from llama_index.core.schema import TextNode
 
 from credbl_ai_extract.backend.document_types import get_document_type
 from credbl_ai_extract.backend.metadata_ingestion import (
@@ -27,9 +32,28 @@ from credbl_ai_extract.test.qdrant_chunk_preview import (
 )
 
 
+def _format_qdrant_chunk_preview(markdown_path: Path, nodes: list[TextNode]) -> str:
+    parts: list[str] = []
+    parts.append(
+        f"\n{'=' * 72}\n{markdown_path}\n{len(nodes)} chunk(s)\n{'=' * 72}\n"
+    )
+    for i, node in enumerate(nodes):
+        meta = dict(node.metadata)
+        parts.append(f"--- chunk {i} ---\n")
+        parts.append(json.dumps(meta, indent=2, default=str))
+        parts.append("\n--- text ---\n")
+        parts.append(node.text)
+        parts.append("\n\n")
+    return "".join(parts)
+
+
 @pytest.mark.integration
-def test_print_qdrant_chunks_from_markdown(markdown_paths: list[Path]) -> None:
+def test_print_qdrant_chunks_from_markdown(
+    markdown_paths: list[Path],
+    chunk_preview_out_path: Path | None,
+) -> None:
     doc_type = get_document_type("offering_memorandum")
+    out_parts: list[str] = []
 
     for markdown_path in markdown_paths:
         if not markdown_path.is_file():
@@ -57,11 +81,11 @@ def test_print_qdrant_chunks_from_markdown(markdown_paths: list[Path]) -> None:
             document_metadata=document_metadata,
         )
 
-        print(f"\n{'=' * 72}\n{markdown_path}\n{len(nodes)} chunk(s)\n{'=' * 72}\n")
-        for i, node in enumerate(nodes):
-            meta = dict(node.metadata)
-            print(f"--- chunk {i} ---")
-            print(json.dumps(meta, indent=2, default=str))
-            print("--- text ---")
-            print(node.text)
-            print()
+        block = _format_qdrant_chunk_preview(markdown_path, nodes)
+        print(block, end="")
+        out_parts.append(block)
+
+    if chunk_preview_out_path is not None:
+        chunk_preview_out_path.parent.mkdir(parents=True, exist_ok=True)
+        chunk_preview_out_path.write_text("".join(out_parts), encoding="utf-8")
+        print(f"\nWrote chunk preview: {chunk_preview_out_path}\n")
