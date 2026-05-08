@@ -109,6 +109,8 @@ class UploadOut(BaseModel):
     document_type: str
     s3_key: str
     file_name: str
+    property_address: str | None = None
+    property_name: str | None = None
     uploaded_by_user_id: str | None = None
     ingestion_status: str
     ingestion_error: str | None = None
@@ -252,29 +254,49 @@ async def list_uploads(
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[UploadOut]:
-    result = await session.execute(
-        select(TenantUpload)
-        .where(TenantUpload.org_id == org_id)
-        .order_by(TenantUpload.created_at.desc())
-    )
-    rows = result.scalars().all()
-    logger.info("list_uploads org=%s user=%s count=%d", org_id, user_id, len(rows))
-    return [
-        UploadOut(
-            id=str(r.id),
-            org_id=r.org_id,
-            content_sha256=r.content_sha256,
-            document_type=r.document_type,
-            s3_key=r.s3_key,
-            file_name=r.file_name,
-            uploaded_by_user_id=r.uploaded_by_user_id,
-            ingestion_status=r.ingestion_status,
-            ingestion_error=r.ingestion_error,
-            ingestion_error_code=r.ingestion_error_code,
-            created_at=r.created_at,
+    rid = request_id_var.get() or "-"
+    logger.info("list_uploads start org=%s user=%s request_id=%s", org_id, user_id, rid)
+    try:
+        result = await session.execute(
+            select(TenantUpload)
+            .where(TenantUpload.org_id == org_id)
+            .order_by(TenantUpload.created_at.desc())
         )
-        for r in rows
-    ]
+        rows = result.scalars().all()
+        out = [
+            UploadOut(
+                id=str(r.id),
+                org_id=r.org_id,
+                content_sha256=r.content_sha256,
+                document_type=r.document_type,
+                s3_key=r.s3_key,
+                file_name=r.file_name,
+                property_address=r.property_address,
+                property_name=r.property_name,
+                uploaded_by_user_id=r.uploaded_by_user_id,
+                ingestion_status=r.ingestion_status,
+                ingestion_error=r.ingestion_error,
+                ingestion_error_code=r.ingestion_error_code,
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
+    except Exception:
+        logger.exception(
+            "list_uploads failed org=%s user=%s request_id=%s",
+            org_id,
+            user_id,
+            rid,
+        )
+        raise HTTPException(status_code=500, detail="Could not list uploads.") from None
+    logger.info(
+        "list_uploads ok org=%s user=%s count=%d request_id=%s",
+        org_id,
+        user_id,
+        len(out),
+        rid,
+    )
+    return out
 
 
 @app.get("/api/uploads/{upload_id}/download", response_model=UploadDownloadOut)
@@ -602,7 +624,14 @@ async def api_upload(
     dry_run: str = Form("false"),
     content_sha256: str | None = Form(None),
 ) -> JSONResponse:
-    logger.debug("api_upload org=%s user=%s", org_id, user_id)
+    logger.info(
+        "api_upload start org=%s user=%s request_id=%s filename=%s document_type=%s",
+        org_id,
+        user_id,
+        request_id_var.get() or "-",
+        file.filename or "",
+        document_type,
+    )
     return await _upload_pdf(
         file=file,
         document_type=document_type,
@@ -740,10 +769,18 @@ async def _upload_pdf(
                 dup.document_type = upload_meta.document_type.value
                 dup.s3_key = s3_key
                 dup.file_name = file.filename or "document.pdf"
+                dup.property_address = upload_meta.property_address
+                dup.property_name = upload_meta.property_name
                 dup.uploaded_by_user_id = user_id
                 row = dup
                 await session.flush()
             else:
+                logger.error(
+                    "upload_pdf unknown_ingestion_status org=%s upload_id=%s status=%r",
+                    org_id,
+                    dup.id,
+                    st,
+                )
                 raise HTTPException(
                     status_code=500,
                     detail=f"Unknown ingestion_status {st!r} for existing upload.",
@@ -755,6 +792,8 @@ async def _upload_pdf(
                 document_type=upload_meta.document_type.value,
                 s3_key=s3_key,
                 file_name=file.filename or "document.pdf",
+                property_address=upload_meta.property_address,
+                property_name=upload_meta.property_name,
                 uploaded_by_user_id=user_id,
                 ingestion_status="pending",
                 ingestion_error=None,

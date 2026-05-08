@@ -241,7 +241,13 @@ def test_run_query_with_history_uses_context_and_history_in_answer_prompt() -> N
 
         def complete(self, prompt: str) -> SimpleNamespace:
             self.captured_prompt = prompt
-            return SimpleNamespace(text="The cap is 3% annually. [Maple_Plaza_OM.pdf p.12]")
+            return SimpleNamespace(
+                text=(
+                    "The cap is 3% annually. (1)\n\n"
+                    "Sources:\n"
+                    "(1) [Maple_Plaza_OM.pdf p.12]"
+                )
+            )
 
     fake_llm = _FakeLlm()
     history = [
@@ -260,7 +266,9 @@ def test_run_query_with_history_uses_context_and_history_in_answer_prompt() -> N
     finally:
         rag.rag_org_id.reset(token)
 
-    assert out["answer"] == "The cap is 3% annually. [Maple_Plaza_OM.pdf p.12]"
+    assert out["answer"] == (
+        "The cap is 3% annually. (1)\n\nSources:\n(1) [Maple_Plaza_OM.pdf p.12]"
+    )
     assert len(out["sources"]) == 1
     assert "Conversation history (oldest first):" in fake_llm.captured_prompt
     assert "Current user question: What is the rent growth cap?" in fake_llm.captured_prompt

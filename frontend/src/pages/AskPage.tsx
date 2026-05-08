@@ -410,8 +410,7 @@ export default function AskPage() {
         </div>
         <p>
           Questions are answered using <strong>only</strong> information retrieved from your
-          uploaded documents. LLM is not given web search or browsing tools—only the retrieved
-          chunks and your prompt.
+          uploaded documents. LLM is not given web search or browsing tools.
         </p>
         {pendingIngestion ? (
           <p className="muted" role="status" aria-live="polite">
