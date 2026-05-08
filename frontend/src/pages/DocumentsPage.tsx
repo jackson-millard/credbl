@@ -21,6 +21,8 @@ type UploadRow = {
   document_type: string;
   s3_key: string;
   file_name: string;
+  property_address?: string | null;
+  property_name?: string | null;
   uploaded_by_user_id?: string | null;
   ingestion_status: string;
   ingestion_error?: string | null;
@@ -180,6 +182,27 @@ export default function DocumentsPage() {
   const columns = useMemo<ColumnDef<UploadRow>[]>(
     () => [
       {
+        id: "property_address",
+        accessorFn: (row) =>
+          `${row.property_name ?? ""} ${row.property_address ?? ""}`.trim(),
+        header: "Property address",
+        filterFn: "includesString",
+        cell: ({ row }) => {
+          const r = row.original;
+          const addr = r.property_address?.trim();
+          const name = r.property_name?.trim();
+          if (!addr && !name) {
+            return <span className="muted">—</span>;
+          }
+          return (
+            <div>
+              {addr ? <strong>{addr}</strong> : <strong>{name}</strong>}
+              {addr && name ? <div className="upload-meta">{name}</div> : null}
+            </div>
+          );
+        },
+      },
+      {
         accessorKey: "file_name",
         header: "File name",
         filterFn: "includesString",
@@ -289,10 +312,6 @@ export default function DocumentsPage() {
   return (
     <div className="page documents-page">
       <h1>Documents</h1>
-      <p className="upload-history-note">
-        Files uploaded to this organization. Download fetches the original PDF; Remove
-        deletes the database record, the S3 object, and any indexed vectors.
-      </p>
 
       {error ? <p className="error">{error}</p> : null}
       {loading && uploads.length === 0 ? (
@@ -400,11 +419,13 @@ export default function DocumentsPage() {
                       );
                     }
                     const placeholder =
-                      id === "file_name"
-                        ? "Search file name"
-                        : id === "uploaded_by_user_id"
-                          ? "Search user id"
-                          : "Search";
+                      id === "property_address"
+                        ? "Search property address"
+                        : id === "file_name"
+                          ? "Search file name"
+                          : id === "uploaded_by_user_id"
+                            ? "Search user id"
+                            : "Search";
                     return (
                       <th key={`f-${header.id}`}>
                         <input

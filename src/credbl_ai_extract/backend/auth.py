@@ -37,12 +37,14 @@ def _bypass_context() -> AuthContext:
 def _verify_options() -> VerifyTokenOptions:
     secret = os.getenv("CLERK_SECRET_KEY", "").strip()
     if not secret:
+        logger.error("auth misconfiguration: CLERK_SECRET_KEY is not set")
         raise HTTPException(
             status_code=500,
             detail="Server misconfiguration: CLERK_SECRET_KEY is not set.",
         )
     audience = os.getenv("CLERK_JWT_AUDIENCE", "").strip() or None
     if not audience:
+        logger.error("auth misconfiguration: CLERK_JWT_AUDIENCE is not set")
         raise HTTPException(
             status_code=500,
             detail="Server misconfiguration: CLERK_JWT_AUDIENCE is not set.",

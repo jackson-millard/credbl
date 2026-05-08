@@ -34,6 +34,8 @@ class TenantUpload(Base):
     document_type: Mapped[str] = mapped_column(String(255), nullable=False)
     s3_key: Mapped[str] = mapped_column(Text, nullable=False)
     file_name: Mapped[str] = mapped_column(String(1024), nullable=False)
+    property_address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    property_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     uploaded_by_user_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     ingestion_status: Mapped[str] = mapped_column(
         String(32),
