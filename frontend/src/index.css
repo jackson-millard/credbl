@@ -407,15 +407,31 @@ h2 {
 }
 
 .ask-chat-log {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
+  height: min(52vh, 480px);
   min-height: 200px;
-  max-height: min(52vh, 480px);
-  overflow-y: auto;
+  max-height: 70vh;
+  overflow: auto;
   padding: 0.75rem 0.9rem;
   border: 1px solid var(--border);
   border-radius: 2px;
   background: var(--bg-muted);
   box-sizing: border-box;
+}
+
+.ask-chat-resize-handle {
+  height: 12px;
+  margin-top: -0.35rem;
+  cursor: ns-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ask-chat-resize-handle::before {
+  content: "";
+  width: 56px;
+  border-top: 2px solid var(--border);
 }
 
 .ask-chat-empty {

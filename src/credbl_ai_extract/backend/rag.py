@@ -8,23 +8,30 @@ switching to hybrid.
 Reranking uses LlamaIndex ``SentenceTransformerRerank`` (cross-encoder). Tune
 ``CREDBL_RAG_RETRIEVAL_CANDIDATES`` / ``CREDBL_RAG_FINAL_TOP_K`` vs ``CREDBL_RAG_TOP_K``; when
 reranking is on, similarity cutoff is skipped because scores are from the cross-encoder, not cosine.
+
+Conversation uses ``CondensePlusContextChatEngine`` with ``ChatMemoryBuffer`` so follow-ups are
+condensed into standalone retrieval queries before Qdrant search.
 """
 
 from __future__ import annotations
 
-import contextvars
 import hashlib
 import logging
 import os
 import re
 from functools import lru_cache
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
-from llama_index.core import PromptTemplate, VectorStoreIndex
+from llama_index.core import Settings, VectorStoreIndex
+from llama_index.core.base.base_retriever import BaseRetriever
+from llama_index.core.base.llms.types import ChatMessage, MessageRole
+from llama_index.core.chat_engine import CondensePlusContextChatEngine
 from llama_index.core.indices.vector_store import VectorIndexRetriever
+from llama_index.core.memory import ChatMemoryBuffer
+from llama_index.core.postprocessor.types import BaseNodePostprocessor
 from llama_index.core.postprocessor import SentenceTransformerRerank
-from llama_index.core.prompts.prompt_type import PromptType
+from llama_index.core.schema import NodeWithScore, QueryBundle
 from llama_index.core.vector_stores import FilterOperator, MetadataFilter, MetadataFilters
 from llama_index.core.vector_stores.types import VectorStoreQueryMode
 from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
@@ -43,7 +50,9 @@ from credbl_ai_extract.backend.metadata_ingestion import normalize_property_addr
 
 logger = logging.getLogger(__name__)
 
-STRICT_CONTEXT_QA_TMPL = (
+# Prompt for CompactAndRefine QA step: system-side template uses {context_str}; final user turn uses
+# {query_str} (see llama_index.core.chat_engine.utils.get_prefix_messages_with_context).
+STRICT_CONTEXT_PROMPT = (
     "You are a helpful assistant. Context from indexed documents is below.\n"
     "---------------------\n"
     "{context_str}\n"
@@ -64,32 +73,59 @@ STRICT_CONTEXT_QA_TMPL = (
     "and the matching (n) reference.\n"
     "- Do not invent facts, numbers, dates, or names that are not present in the context.\n"
     "- Be concise.\n"
-    "\n"
-    "Query: {query_str}\n"
-    "Answer: "
 )
 
-STRICT_CONTEXT_QA_PROMPT = PromptTemplate(
-    STRICT_CONTEXT_QA_TMPL,
-    prompt_type=PromptType.QUESTION_ANSWER,
+STRICT_CONTEXT_REFINE_PROMPT = (
+    "The following is context from indexed documents:\n"
+    "{context_msg}\n\n"
+    "Existing answer:\n"
+    "{existing_answer}\n\n"
+    "Refine the existing answer using ONLY the context above. Do not add outside knowledge.\n"
+    "Preserve numbered references (1), (2), … and the \"Sources:\" section format when still "
+    "supported by the context. If the context does not improve the answer, repeat the existing "
+    "answer.\n"
+)
+
+CONDENSE_PROMPT = (
+    "Rewrite the latest user question into one standalone retrieval query for semantic search.\n"
+    "Use only information explicitly present in the conversation. Do not answer.\n"
+    "Keep it short and include concrete entities, property, and document terms when available.\n"
+    "Return only the rewritten retrieval query.\n\n"
+    "Chat History:\n"
+    "{chat_history}\n"
+    "Latest user question: {question}\n"
+    "Standalone retrieval query:"
 )
 
 EMPTY_CONTEXT_ANSWER = (
     "I cannot answer from the indexed documents yet. "
     "No relevant chunks were retrieved. If this file was just uploaded, indexing may still be in progress."
 )
-RETRIEVAL_CONDENSE_TMPL = (
-    "Rewrite the latest user question into one standalone retrieval query for semantic search.\n"
-    "Use only information explicitly present in the conversation. Do not answer.\n"
-    "Keep it short and include concrete entities, property, and document terms when available.\n"
-    "Return only the rewritten retrieval query.\n"
-    "\n"
-    "{history_str}\n"
-    "Current user question: {prompt}\n"
-    "Standalone retrieval query:"
-)
 
-rag_org_id: contextvars.ContextVar[str | None] = contextvars.ContextVar("rag_org_id", default=None)
+_SETTINGS_FP: tuple[Any, ...] | None = None
+
+
+def _configure_settings() -> None:
+    """Idempotently set global LlamaIndex Settings (LLM + embeddings)."""
+    global _SETTINGS_FP
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("Missing GEMINI_API_KEY.")
+    model = os.getenv("GEMINI_CHAT_MODEL", "models/gemini-2.5-flash").strip()
+    embed_model_name = os.getenv("GEMINI_EMBEDDING_MODEL", "models/gemini-2.5-flash").strip()
+    temperature_raw = os.getenv("CREDBL_RAG_CHAT_TEMPERATURE", "").strip()
+    context_window = _env_int("CREDBL_RAG_CONTEXT_WINDOW", 15000)
+    fp = (api_key, model, embed_model_name, temperature_raw, context_window)
+    if _SETTINGS_FP == fp:
+        return
+
+    llm_kwargs: Dict[str, Any] = {"model": model, "api_key": api_key, "built_in_tool": None}
+    if temperature_raw:
+        llm_kwargs["temperature"] = float(temperature_raw)
+    Settings.llm = GoogleGenAI(**llm_kwargs)
+    Settings.embed_model = GoogleGenAIEmbedding(model_name=embed_model_name, api_key=api_key)
+    Settings.context_window = context_window
+    _SETTINGS_FP = fp
 
 
 def answer_from_qdrant(
@@ -105,23 +141,142 @@ def answer_from_qdrant(
     Retrieve context from Qdrant via LlamaIndex, then answer with Gemini using only that context.
     ``history`` is prior turns only (not including ``prompt``); ``org_id`` must match Qdrant metadata.
     """
-    token = rag_org_id.set(org_id)
+    clean = prompt.strip()
+    if not clean:
+        logger.info("RAG skipped empty query.")
+        return {"answer": "", "sources": []}
+
+    stage = "configure"
     try:
-        return _run_query_with_history(
-            {
-                "prompt": prompt.strip(),
-                "history": history,
-                "property_ids": [p.strip() for p in (property_ids or []) if p.strip()],
-                "property_id": (property_id or "").strip() or None,
-                "property_address": (property_address or "").strip() or None,
-            }
+        _configure_settings()
+        stage = "scope"
+
+        scope_property_ids, scope_property_address = _resolve_property_scope(
+            clean,
+            history,
+            [p.strip() for p in (property_ids or []) if p.strip()],
+            (property_id or "").strip() or None,
+            (property_address or "").strip() or None,
         )
-    finally:
-        rag_org_id.reset(token)
+
+        sorted_property_ids = sorted({p.strip() for p in (scope_property_ids or []) if p.strip()})
+        ids_csv = ",".join(sorted_property_ids)
+
+        logger.info(
+            "RAG query start org=%s prompt_chars=%d history_turns_cap=%d "
+            "property_ids=%s property_address=%s",
+            org_id,
+            len(clean),
+            min(len(history or []), MAX_HISTORY_TURNS),
+            ",".join(sorted_property_ids) or "-",
+            scope_property_address or "-",
+        )
+
+        stage = "chat_engine"
+        retriever = _FilteredHybridRetriever(
+            org_id=org_id,
+            property_ids_csv=ids_csv,
+            property_id="",
+            property_address=scope_property_address or "",
+        )
+
+        postprocessors: List[BaseNodePostprocessor] = []
+        if _rag_rerank_requested():
+            try:
+                top_n = _final_context_top_n()
+                model = os.getenv(
+                    "CREDBL_RAG_RERANK_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2"
+                ).strip()
+                device_key = os.getenv("CREDBL_RAG_RERANK_DEVICE", "").strip()
+                postprocessors.append(_cached_reranker(top_n, model, device_key))
+            except ImportError as exc:
+                logger.warning(
+                    "RAG rerank skipped; install optional deps (pip install -e '.[worker]'): %s",
+                    exc,
+                )
+        postprocessors.append(_CitationContextPostprocessor())
+
+        memory_token_limit = int(getattr(Settings, "context_window", 20000) or 20000)
+        memory = ChatMemoryBuffer.from_defaults(
+            token_limit=max(1, memory_token_limit),
+            chat_history=_to_llama_messages(history),
+        )
+
+        chat_engine = CondensePlusContextChatEngine.from_defaults(
+            retriever=retriever,
+            llm=Settings.llm,
+            memory=memory,
+            context_prompt=STRICT_CONTEXT_PROMPT,
+            context_refine_prompt=STRICT_CONTEXT_REFINE_PROMPT,
+            condense_prompt=CONDENSE_PROMPT,
+            node_postprocessors=postprocessors,
+            verbose=False,
+        )
+
+        stage = "llm_completion"
+        response = chat_engine.chat(clean)
+
+        source_nodes = response.source_nodes or []
+        if not source_nodes:
+            logger.info("RAG query has zero source nodes org=%s after filtering", org_id)
+            return {"answer": EMPTY_CONTEXT_ANSWER, "sources": []}
+
+        sources: List[Dict[str, Any]] = []
+        for ns in source_nodes:
+            meta = _node_metadata(ns)
+            original = meta.pop("_credbl_original_text", None)
+            text = original if original is not None else _node_text(ns)
+            sources.append(
+                {
+                    "text": text,
+                    "score": getattr(ns, "score", None),
+                    "metadata": _normalize_source_metadata(meta),
+                }
+            )
+
+        source_scope_summary = [
+            {
+                "property_id": str(s.get("metadata", {}).get("property_id") or "-"),
+                "property_address": str(s.get("metadata", {}).get("property_address") or "-"),
+                "object_id": str(s.get("metadata", {}).get("object_id") or "-"),
+                "is_table": bool(s.get("metadata", {}).get("is_table")),
+                "has_table_df": bool(s.get("metadata", {}).get("table_df")),
+                "used_table_text_fallback": _table_text_fallback_used(ns),
+            }
+            for s, ns in zip(sources[:5], source_nodes[:5])
+        ]
+        logger.info(
+            "RAG retrieved source scope org=%s requested_property_ids=%s requested_property_address=%s sample=%s",
+            org_id,
+            ",".join(sorted_property_ids) or "-",
+            scope_property_address or "-",
+            source_scope_summary,
+        )
+
+        answer = str(getattr(response, "response", "") or "").strip()
+        if not answer:
+            answer = EMPTY_CONTEXT_ANSWER
+
+        logger.info(
+            "RAG query done org=%s source_nodes=%d answer_chars=%d",
+            org_id,
+            len(sources),
+            len(answer),
+        )
+        return {"answer": answer, "sources": sources}
+    except Exception:
+        logger.exception(
+            "RAG pipeline failure stage=%s org=%s",
+            stage,
+            org_id,
+        )
+        raise
 
 
 def clear_rag_cache() -> None:
     """Drop cached clients (e.g. after env change in tests)."""
+    global _SETTINGS_FP
+    _SETTINGS_FP = None
     _cached_vector_index.cache_clear()
     _cached_retriever.cache_clear()
     _cached_reranker.cache_clear()
@@ -209,27 +364,6 @@ def _retriever_scope() -> tuple[Any, ...]:
     )
 
 
-def _build_embed_model() -> GoogleGenAIEmbedding:
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("Missing GEMINI_API_KEY.")
-    model_name = os.getenv("GEMINI_EMBEDDING_MODEL", "models/gemini-2.5-flash").strip()
-    return GoogleGenAIEmbedding(model_name=model_name, api_key=api_key)
-
-
-def _build_chat_llm() -> GoogleGenAI:
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key:
-        raise RuntimeError("Missing GEMINI_API_KEY.")
-    model = os.getenv("GEMINI_CHAT_MODEL", "models/gemini-2.5-flash").strip()
-    temperature_raw = os.getenv("CREDBL_RAG_CHAT_TEMPERATURE", "").strip()
-    kwargs: Dict[str, Any] = {"model": model, "api_key": api_key, "built_in_tool": None}
-    if temperature_raw:
-        kwargs["temperature"] = float(temperature_raw)
-    # No built_in_tool => no Google Search / URL grounding; model only sees our prompt + context.
-    return GoogleGenAI(**kwargs)
-
-
 def _metadata_filters_for_scope(
     org_id: str,
     *,
@@ -267,6 +401,7 @@ def _metadata_filters_for_scope(
 
 @lru_cache(maxsize=1)
 def _cached_vector_index() -> VectorStoreIndex:
+    _configure_settings()
     collection = os.getenv("CREDBL_VECTORDB_COLLECTION", "credbl_doc_chunks").strip()
     if not collection:
         raise RuntimeError("Missing CREDBL_VECTORDB_COLLECTION.")
@@ -275,8 +410,7 @@ def _cached_vector_index() -> VectorStoreIndex:
     qdrant = qdrant_client_from_env()
     ensure_ingestion_payload_indexes(qdrant, collection)
     vector_store = build_qdrant_vector_store(qdrant, collection)
-    embed_model = _build_embed_model()
-    return VectorStoreIndex.from_vector_store(vector_store, embed_model=embed_model)
+    return VectorStoreIndex.from_vector_store(vector_store)
 
 
 def _vector_retriever_for_mode(
@@ -353,77 +487,149 @@ def _cached_retriever(
     )
 
 
-def _build_query_with_history(prompt: str, chat_history: List[BaseMessage] | None) -> str:
-    clean_prompt = prompt.strip()
-    if not clean_prompt:
-        return ""
-    if not chat_history:
-        return clean_prompt
+class _FilteredHybridRetriever(BaseRetriever):
+    """Delegates to hybrid VectorIndexRetriever; falls back to dense-only once on failure."""
 
-    recent = chat_history[-MAX_HISTORY_TURNS:]
-    lines: List[str] = ["Conversation history (oldest first):"]
-    for msg in recent:
+    def __init__(
+        self,
+        *,
+        org_id: str,
+        property_ids_csv: str,
+        property_id: str,
+        property_address: str,
+    ) -> None:
+        super().__init__()
+        self._org_id = org_id
+        self._property_ids_csv = property_ids_csv
+        self._property_id = property_id
+        self._property_address = property_address
+        self._inner = _vector_retriever_for_mode(
+            org_id,
+            property_ids_csv,
+            property_id,
+            property_address,
+            _rag_hybrid_query_mode(),
+        )
+        self._hybrid_fallback_available = _rag_hybrid_query_mode() == VectorStoreQueryMode.HYBRID
+
+    def _retrieve(self, query_bundle: QueryBundle) -> List[NodeWithScore]:
+        try:
+            return self._inner.retrieve(query_bundle)
+        except Exception as exc:
+            if self._hybrid_fallback_available:
+                logger.warning(
+                    "Hybrid RAG retrieval failed (%s); retrying with dense-only vectors. "
+                    "Reindex with hybrid enabled or set CREDBL_RAG_HYBRID=0.",
+                    exc,
+                    exc_info=True,
+                )
+                self._inner = _vector_retriever_for_mode(
+                    self._org_id,
+                    self._property_ids_csv,
+                    self._property_id,
+                    self._property_address,
+                    VectorStoreQueryMode.DEFAULT,
+                )
+                self._hybrid_fallback_available = False
+                return self._inner.retrieve(query_bundle)
+            raise
+
+
+def _to_llama_messages(history: List[BaseMessage]) -> List[ChatMessage]:
+    out: List[ChatMessage] = []
+    for msg in (history or [])[-MAX_HISTORY_TURNS:]:
         content = str(msg.content).strip()
         if not content:
             continue
         if isinstance(msg, HumanMessage):
-            lines.append(f"User: {content}")
+            role = MessageRole.USER
         elif isinstance(msg, AIMessage):
-            lines.append(f"Assistant: {content}")
+            role = MessageRole.ASSISTANT
         else:
-            lines.append(f"Message: {content}")
-    lines.append("")
-    lines.append(f"Current user question: {clean_prompt}")
-    return "\n".join(lines).strip()
+            role = MessageRole.USER
+        out.append(ChatMessage(role=role, content=content))
+    return out
 
 
-def _completion_text(response: Any) -> str:
-    text = getattr(response, "text", None)
-    if isinstance(text, str) and text.strip():
-        return text.strip()
-    return str(response).strip()
+def _filter_retrieved_nodes(
+    nodes: List[Any],
+    *,
+    apply_similarity_cutoff: bool = True,
+    max_chunks_override: int | None = None,
+) -> List[Any]:
+    cutoff = float(os.getenv("CREDBL_RAG_SIMILARITY_CUTOFF", "0.65"))
+    dedupe = _env_bool("CREDBL_RAG_DEDUPE", default=True)
+    default_max = _env_int("CREDBL_RAG_MAX_CONTEXT_CHUNKS", _env_int("CREDBL_RAG_TOP_K", 5))
+    max_chunks = max_chunks_override if max_chunks_override is not None else default_max
+    seen: set[str] = set()
+    filtered: List[Any] = []
 
-
-def _serialize_history(chat_history: List[BaseMessage]) -> str:
-    recent = chat_history[-MAX_HISTORY_TURNS:]
-    lines: List[str] = ["Conversation history (oldest first):"]
-    for msg in recent:
-        content = str(msg.content).strip()
-        if not content:
+    for node_with_score in nodes:
+        score = getattr(node_with_score, "score", None)
+        if apply_similarity_cutoff and score is not None and score < cutoff:
             continue
-        if isinstance(msg, HumanMessage):
-            lines.append(f"User: {content}")
-        elif isinstance(msg, AIMessage):
-            lines.append(f"Assistant: {content}")
-        else:
-            lines.append(f"Message: {content}")
-    return "\n".join(lines)
+        text = _node_text(node_with_score).strip()
+        if not text:
+            continue
+        if dedupe:
+            sig = hashlib.sha1(" ".join(text.split()).encode("utf-8")).hexdigest()
+            if sig in seen:
+                continue
+            seen.add(sig)
+        filtered.append(node_with_score)
+        if max_chunks > 0 and len(filtered) >= max_chunks:
+            break
+    return filtered
 
 
-def _condense_for_retrieval(prompt: str, chat_history: List[BaseMessage]) -> str:
-    if not chat_history or not _env_bool("CREDBL_RAG_RETRIEVAL_CONDENSE", default=True):
-        return prompt.strip()
-    llm = _build_chat_llm()
-    condense_prompt = RETRIEVAL_CONDENSE_TMPL.format(
-        history_str=_serialize_history(chat_history),
-        prompt=prompt.strip(),
-    )
-    try:
-        condensed = _completion_text(llm.complete(condense_prompt)).strip()
-    except Exception:  # pragma: no cover
-        logger.exception("RAG retrieval condensation failed; falling back to raw prompt")
-        return prompt.strip()
-    return condensed or prompt.strip()
+class _CitationContextPostprocessor(BaseNodePostprocessor):
+    """Rerank-aware filtering, dedupe, max chunks; prepend citation header lines into node text."""
 
+    def _postprocess_nodes(
+        self,
+        nodes: List[NodeWithScore],
+        query_bundle: Optional[QueryBundle] = None,
+    ) -> List[NodeWithScore]:
+        use_rerank = _rag_rerank_requested()
+        max_override = _final_context_top_n() if use_rerank else None
+        filtered = _filter_retrieved_nodes(
+            nodes,
+            apply_similarity_cutoff=not use_rerank,
+            max_chunks_override=max_override,
+        )
+        out: List[NodeWithScore] = []
+        for idx, node_with_score in enumerate(filtered, start=1):
+            metadata = _node_metadata(node_with_score)
+            original_text = _node_text(node_with_score)
+            node = node_with_score.node
+            meta = dict(node.metadata or {})
+            meta["_credbl_original_text"] = original_text
+            node.metadata = meta
 
-def _build_retrieval_queries(prompt: str, chat_history: List[BaseMessage]) -> List[str]:
-    raw = prompt.strip()
-    if not raw:
-        return []
-    queries: List[str] = [_condense_for_retrieval(raw, chat_history)]
-    if _env_bool("CREDBL_RAG_DUAL_QUERY", default=False) and queries[0] != raw:
-        queries.append(raw)
-    return queries
+            title = metadata.get("section_title")
+            header_parts = [_citation_tag(metadata, chunk_index=idx)]
+            if title:
+                header_parts.append(str(title))
+            for key in (
+                "property_address",
+                "city",
+                "state",
+                "zip",
+                "market",
+                "submarket",
+                "owner",
+            ):
+                value = metadata.get(key)
+                if value is None:
+                    continue
+                value_str = str(value).strip()
+                if value_str:
+                    header_parts.append(f"{key}={value_str}")
+            header = " | ".join(header_parts)
+            body = original_text.strip()
+            node.text = f"{header}\n{body}"
+            out.append(node_with_score)
+        return out
 
 
 def _resolve_property_scope(
@@ -599,275 +805,3 @@ def _normalize_source_metadata(metadata: Dict[str, Any]) -> Dict[str, Any]:
     return normalized
 
 
-def _filter_nodes(
-    nodes: List[Any],
-    *,
-    apply_similarity_cutoff: bool = True,
-    max_chunks_override: int | None = None,
-) -> List[Any]:
-    cutoff = float(os.getenv("CREDBL_RAG_SIMILARITY_CUTOFF", "0.65"))
-    dedupe = _env_bool("CREDBL_RAG_DEDUPE", default=True)
-    default_max = _env_int("CREDBL_RAG_MAX_CONTEXT_CHUNKS", _env_int("CREDBL_RAG_TOP_K", 5))
-    max_chunks = max_chunks_override if max_chunks_override is not None else default_max
-    seen: set[str] = set()
-    filtered: List[Any] = []
-
-    for node_with_score in nodes:
-        score = getattr(node_with_score, "score", None)
-        if apply_similarity_cutoff and score is not None and score < cutoff:
-            continue
-        text = _node_text(node_with_score).strip()
-        if not text:
-            continue
-        if dedupe:
-            sig = hashlib.sha1(" ".join(text.split()).encode("utf-8")).hexdigest()
-            if sig in seen:
-                continue
-            seen.add(sig)
-        filtered.append(node_with_score)
-        if max_chunks > 0 and len(filtered) >= max_chunks:
-            break
-    return filtered
-
-
-def _retrieve_nodes_for_queries(
-    org_id: str,
-    retrieval_queries: List[str],
-    *,
-    property_ids: List[str] | None = None,
-    property_id: str | None = None,
-    property_address: str | None = None,
-) -> List[Any]:
-    sorted_property_ids = sorted({p.strip() for p in (property_ids or []) if p.strip()})
-    scope = _retriever_scope()
-    retriever = _cached_retriever(
-        scope,
-        org_id,
-        property_ids_csv=",".join(sorted_property_ids),
-        property_id=property_id or "",
-        property_address=property_address or "",
-    )
-    retrieved: List[Any] = []
-    hybrid_fallback_available = _rag_hybrid_query_mode() == VectorStoreQueryMode.HYBRID
-    ids_csv = ",".join(sorted_property_ids)
-    pid = property_id or ""
-    paddr = property_address or ""
-
-    for query in retrieval_queries:
-        logger.info(
-            "RAG retrieval dispatch org=%s property_ids=%s property_id=%s property_address=%s query=%r",
-            org_id,
-            ",".join(sorted_property_ids) or "-",
-            property_id or "-",
-            property_address or "-",
-            query,
-        )
-        try:
-            retrieved.extend(retriever.retrieve(query))
-        except Exception as exc:
-            if hybrid_fallback_available:
-                logger.warning(
-                    "Hybrid RAG retrieval failed (%s); retrying all retrieval queries with dense-only "
-                    "vectors. Reindex with hybrid enabled or set CREDBL_RAG_HYBRID=0.",
-                    exc,
-                    exc_info=True,
-                )
-                retriever = _vector_retriever_for_mode(
-                    org_id,
-                    ids_csv,
-                    pid,
-                    paddr,
-                    VectorStoreQueryMode.DEFAULT,
-                )
-                hybrid_fallback_available = False
-                retrieved.clear()
-                for q2 in retrieval_queries:
-                    logger.info(
-                        "RAG retrieval dispatch (dense fallback) org=%s query=%r",
-                        org_id,
-                        q2,
-                    )
-                    try:
-                        retrieved.extend(retriever.retrieve(q2))
-                    except Exception:  # pragma: no cover
-                        logger.exception("RAG retrieval failed for one query variant (dense fallback)")
-                break
-            logger.exception("RAG retrieval failed for one query variant")
-
-    use_rerank = _rag_rerank_requested()
-    if use_rerank and retrieved:
-        top_n = _final_context_top_n()
-        model = os.getenv(
-            "CREDBL_RAG_RERANK_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2"
-        ).strip()
-        device_key = os.getenv("CREDBL_RAG_RERANK_DEVICE", "").strip()
-        rerank_query = retrieval_queries[0] if retrieval_queries else ""
-        try:
-            rr = _cached_reranker(top_n, model, device_key)
-            retrieved = rr.postprocess_nodes(retrieved, query_str=rerank_query)
-        except ImportError as exc:
-            logger.warning(
-                "RAG rerank skipped; install optional deps (pip install -e '.[worker]'): %s",
-                exc,
-            )
-        except Exception:  # pragma: no cover
-            logger.exception("RAG rerank failed; using unranked retrieval results")
-
-    max_override = _final_context_top_n() if use_rerank else None
-    return _filter_nodes(
-        retrieved,
-        apply_similarity_cutoff=not use_rerank,
-        max_chunks_override=max_override,
-    )
-
-
-def _format_context_from_nodes(nodes: List[Any]) -> str:
-    lines: List[str] = []
-    for idx, node_with_score in enumerate(nodes, start=1):
-        metadata = _node_metadata(node_with_score)
-        title = metadata.get("section_title")
-        text = _node_text(node_with_score).strip()
-        header_parts = [_citation_tag(metadata, chunk_index=idx)]
-        if title:
-            header_parts.append(str(title))
-        for key in (
-            "property_address",
-            "city",
-            "state",
-            "zip",
-            "market",
-            "submarket",
-            "owner",
-        ):
-            value = metadata.get(key)
-            if value is None:
-                continue
-            value_str = str(value).strip()
-            if value_str:
-                header_parts.append(f"{key}={value_str}")
-        lines.append(" | ".join(header_parts))
-        lines.append(text)
-        lines.append("")
-    return "\n".join(lines).strip()
-
-
-def _run_query_with_history(payload: Dict[str, Any]) -> Dict[str, Any]:
-    prompt = str(payload.get("prompt") or "").strip()
-    chat_history = payload.get("history") or []
-    if not prompt:
-        logger.info("RAG skipped empty query after history merge.")
-        return {"answer": "", "sources": []}
-
-    oid = rag_org_id.get()
-    if not oid:
-        raise RuntimeError("Missing RAG org scope (org_id).")
-
-    retrieval_queries: List[str] = []
-    scope_property_ids: List[str] = []
-    scope_property_address: str | None = None
-    nodes: List[Any] = []
-    stage = "build_queries"
-
-    try:
-        retrieval_queries = _build_retrieval_queries(prompt, chat_history)
-        answer_query_text = _build_query_with_history(prompt, chat_history)
-        scope_property_ids, scope_property_address = _resolve_property_scope(
-            prompt,
-            chat_history,
-            [str(v).strip() for v in (payload.get("property_ids") or []) if str(v).strip()],
-            str(payload.get("property_id") or "").strip() or None,
-            str(payload.get("property_address") or "").strip() or None,
-        )
-
-        logger.info(
-            "RAG query start org=%s prompt_chars=%d retrieval_queries=%d history_turns_cap=%d "
-            "property_ids=%s property_address=%s",
-            oid,
-            len(prompt),
-            len(retrieval_queries),
-            min(len(chat_history or []), MAX_HISTORY_TURNS),
-            ",".join(scope_property_ids or []) or "-",
-            scope_property_address or "-",
-        )
-
-        stage = "retrieve_nodes"
-        logger.info(
-            "RAG stage start stage=%s org=%s retrieval_queries=%d",
-            stage,
-            oid,
-            len(retrieval_queries),
-        )
-        nodes = _retrieve_nodes_for_queries(
-            oid,
-            retrieval_queries,
-            property_ids=scope_property_ids,
-            property_address=scope_property_address,
-        )
-        logger.info("RAG stage done stage=%s org=%s source_nodes=%d", stage, oid, len(nodes))
-
-        sources: List[Dict[str, Any]] = []
-        for ns in nodes:
-            sources.append(
-                {
-                    "text": _node_text(ns),
-                    "score": getattr(ns, "score", None),
-                    "metadata": _normalize_source_metadata(_node_metadata(ns)),
-                }
-            )
-        # Log concise source scope summary for retrieval debugging.
-        source_scope_summary = [
-            {
-                "property_id": str(s.get("metadata", {}).get("property_id") or "-"),
-                "property_address": str(s.get("metadata", {}).get("property_address") or "-"),
-                "object_id": str(s.get("metadata", {}).get("object_id") or "-"),
-                "is_table": bool(s.get("metadata", {}).get("is_table")),
-                "has_table_df": bool(s.get("metadata", {}).get("table_df")),
-                "used_table_text_fallback": _table_text_fallback_used(ns),
-            }
-            for s, ns in zip(sources[:5], nodes[:5])
-        ]
-        logger.info(
-            "RAG retrieved source scope org=%s requested_property_ids=%s requested_property_address=%s sample=%s",
-            oid,
-            ",".join(scope_property_ids or []) or "-",
-            scope_property_address or "-",
-            source_scope_summary,
-        )
-        if not nodes:
-            logger.info("RAG query has zero source nodes org=%s after filtering", oid)
-            return {"answer": EMPTY_CONTEXT_ANSWER, "sources": []}
-
-        stage = "llm_completion"
-        logger.info("RAG stage start stage=%s org=%s source_nodes=%d", stage, oid, len(nodes))
-        llm = _build_chat_llm()
-        answer_prompt = STRICT_CONTEXT_QA_PROMPT.format(
-            context_str=_format_context_from_nodes(nodes),
-            query_str=answer_query_text,
-        )
-        answer = _completion_text(llm.complete(answer_prompt))
-        logger.info("RAG stage done stage=%s org=%s answer_chars=%d", stage, oid, len(answer))
-
-        logger.info(
-            "RAG query done org=%s source_nodes=%d answer_chars=%d",
-            oid,
-            len(sources),
-            len(answer),
-        )
-        return {
-            "answer": answer,
-            "sources": sources,
-        }
-    except Exception as exc:
-        logger.exception(
-            "RAG pipeline failure stage=%s org=%s retrieval_queries=%d source_nodes=%d "
-            "property_ids=%s property_address=%s exc_type=%s exc_message=%s",
-            stage,
-            oid,
-            len(retrieval_queries),
-            len(nodes),
-            ",".join(scope_property_ids or []) or "-",
-            scope_property_address or "-",
-            type(exc).__name__,
-            str(exc),
-        )
-        raise

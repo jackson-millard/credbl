@@ -206,6 +206,7 @@ export default function AskPage() {
 
   const endRef = useRef<HTMLDivElement>(null);
   const propertyDropdownRef = useRef<HTMLDivElement>(null);
+  const chatLogRef = useRef<HTMLDivElement>(null);
 
   const propertyChoices = useMemo(
     () =>
@@ -397,6 +398,31 @@ export default function AskPage() {
     setPendingIngestion(false);
   }, [conversationId, getToken, orgId]);
 
+  const onChatResizeStart = useCallback((ev: React.MouseEvent<HTMLDivElement>) => {
+    const chatEl = chatLogRef.current;
+    if (!chatEl) return;
+    ev.preventDefault();
+
+    const startY = ev.clientY;
+    const startHeight = chatEl.getBoundingClientRect().height;
+    const minHeight = 200;
+    const maxHeight = Math.max(minHeight, window.innerHeight * 0.7);
+
+    const onMove = (moveEv: MouseEvent) => {
+      const next = Math.min(maxHeight, Math.max(minHeight, startHeight + (moveEv.clientY - startY)));
+      chatEl.style.height = `${next}px`;
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      document.body.style.userSelect = "";
+    };
+
+    document.body.style.userSelect = "none";
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  }, []);
+
   return (
     <div className="page ask-page">
       <div className="ask-page-header">
@@ -420,7 +446,7 @@ export default function AskPage() {
         ) : null}
       </div>
 
-      <div className="ask-chat-log">
+      <div className="ask-chat-log" ref={chatLogRef}>
         {messages.length === 0 ? (
           <p className="ask-chat-empty muted">No messages yet. Ask a question below.</p>
         ) : (
@@ -476,6 +502,13 @@ export default function AskPage() {
         )}
         <div ref={endRef} />
       </div>
+      <div
+        className="ask-chat-resize-handle"
+        onMouseDown={onChatResizeStart}
+        role="separator"
+        aria-label="Resize chat window"
+        aria-orientation="horizontal"
+      />
 
       <div className="ask-composer">
         {properties.length > 0 ? (
