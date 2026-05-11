@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -9,7 +9,26 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 pytest.importorskip("llama_index")
 
+from llama_index.core import Settings
+from llama_index.core.base.embeddings.base import BaseEmbedding
+from llama_index.core.base.llms.types import MessageRole
+from llama_index.core.chat_engine.types import AgentChatResponse
+from llama_index.core.llms.llm import LLM
+from llama_index.core.postprocessor import SentenceTransformerRerank
+from llama_index.core.schema import NodeWithScore, TextNode
+
 from credbl_ai_extract.backend import rag
+
+
+def _stub_configure_settings() -> None:
+    """Avoid GoogleGenAI network validation in unit tests."""
+    llm = MagicMock(spec=LLM)
+    llm.callback_manager = MagicMock()
+    llm.metadata = MagicMock(context_window=32000, system_role=MessageRole.SYSTEM)
+    Settings.llm = llm
+    embed = MagicMock(spec=BaseEmbedding)
+    embed.callback_manager = MagicMock()
+    Settings.embed_model = embed
 
 
 def test_rag_hybrid_requested_defaults_true(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -167,116 +186,105 @@ def test_resolve_property_scope_uses_explicit_only() -> None:
     assert address4 is None
 
 
-def test_build_retrieval_queries_dual_query_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CREDBL_RAG_DUAL_QUERY", "1")
-    with patch.object(rag, "_condense_for_retrieval", return_value="cap rate covenant details"):
-        queries = rag._build_retrieval_queries("what about that cap rate?", [])
-    assert queries == ["cap rate covenant details", "what about that cap rate?"]
-
-
-def test_condense_for_retrieval_uses_llm_when_history_present(
+def test_answer_from_qdrant_empty_sources_returns_empty_context_answer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("CREDBL_RAG_RETRIEVAL_CONDENSE", "1")
-
-    class _FakeLlm:
-        captured_prompt = ""
-
-        def complete(self, prompt: str) -> SimpleNamespace:
-            self.captured_prompt = prompt
-            return SimpleNamespace(text="standalone query")
-
-    fake_llm = _FakeLlm()
-    with patch.object(rag, "_build_chat_llm", return_value=fake_llm):
-        condensed = rag._condense_for_retrieval(
-            "what's the rent growth cap?",
-            [HumanMessage(content="Tell me about the Maple Plaza OM.")],
-        )
-
-    assert condensed == "standalone query"
-    assert "Current user question: what's the rent growth cap?" in fake_llm.captured_prompt
-    assert "Maple Plaza OM" in fake_llm.captured_prompt
-
-
-def test_run_query_with_history_short_circuits_on_empty_sources() -> None:
-    token = rag.rag_org_id.set("org_test")
-    try:
-        with (
-            patch.object(rag, "_build_retrieval_queries", return_value=["query"]),
-            patch.object(rag, "_retrieve_nodes_for_queries", return_value=[]),
-            patch.object(rag, "_build_chat_llm", side_effect=AssertionError("llm should not run")),
-        ):
-            out = rag._run_query_with_history({"prompt": "What are the terms?", "history": []})
-    finally:
-        rag.rag_org_id.reset(token)
-
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    rag.clear_rag_cache()
+    mock_engine = MagicMock()
+    mock_engine.chat.return_value = AgentChatResponse(
+        response="ignored",
+        source_nodes=[],
+    )
+    with (
+        patch.object(rag, "_configure_settings", side_effect=_stub_configure_settings),
+        patch.object(rag, "_FilteredHybridRetriever", return_value=MagicMock()),
+        patch.object(rag, "CondensePlusContextChatEngine") as mce,
+    ):
+        mce.from_defaults.return_value = mock_engine
+        out = rag.answer_from_qdrant("What are the terms?", "org_test", [])
     assert out["sources"] == []
     assert out["answer"] == rag.EMPTY_CONTEXT_ANSWER
 
 
-def test_run_query_with_history_uses_context_and_history_in_answer_prompt() -> None:
-    token = rag.rag_org_id.set("org_test")
-    node = _FakeNodeWithScore(
-        node=_FakeNode(
-            text="The rent growth cap is 3% annually.",
-            metadata={
-                "object_id": "s3://bucket/file.pdf",
-                "upload_file_name": "Maple_Plaza_OM.pdf",
-                "page_number": 12,
-                "section_title": "Lease Terms",
-                "property_address": "1551 busse rd",
-                "city": "elk grove village",
-                "state": "IL",
-                "zip": "60007",
-                "market": "chicago",
-                "submarket": "nw o'hare",
-                "owner": "example owner llc",
-            },
-        ),
-        score=0.91,
+def test_answer_from_qdrant_maps_sources_and_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    rag.clear_rag_cache()
+    tn = TextNode(
+        text="The rent growth cap is 3% annually.",
+        metadata={
+            "object_id": "s3://bucket/file.pdf",
+            "upload_file_name": "Maple_Plaza_OM.pdf",
+            "page_number": 12,
+            "section_title": "Lease Terms",
+            "property_address": "1551 busse rd",
+            "city": "elk grove village",
+            "state": "IL",
+            "zip": "60007",
+            "market": "chicago",
+            "submarket": "nw o'hare",
+            "owner": "example owner llc",
+        },
     )
-
-    class _FakeLlm:
-        captured_prompt = ""
-
-        def complete(self, prompt: str) -> SimpleNamespace:
-            self.captured_prompt = prompt
-            return SimpleNamespace(
-                text=(
-                    "The cap is 3% annually. (1)\n\n"
-                    "Sources:\n"
-                    "(1) [Maple_Plaza_OM.pdf p.12]"
-                )
-            )
-
-    fake_llm = _FakeLlm()
-    history = [
-        HumanMessage(content="Summarize Maple Plaza lease terms."),
-        AIMessage(content="I found lease terms in the OM."),
-    ]
-    try:
-        with (
-            patch.object(rag, "_build_retrieval_queries", return_value=["cap rate lease terms"]),
-            patch.object(rag, "_retrieve_nodes_for_queries", return_value=[node]),
-            patch.object(rag, "_build_chat_llm", return_value=fake_llm),
-        ):
-            out = rag._run_query_with_history(
-                {"prompt": "What is the rent growth cap?", "history": history}
-            )
-    finally:
-        rag.rag_org_id.reset(token)
-
-    assert out["answer"] == (
+    ns = NodeWithScore(node=tn, score=0.91)
+    expected_answer = (
         "The cap is 3% annually. (1)\n\nSources:\n(1) [Maple_Plaza_OM.pdf p.12]"
     )
+    mock_engine = MagicMock()
+    mock_engine.chat.return_value = AgentChatResponse(
+        response=expected_answer,
+        source_nodes=[ns],
+    )
+    with (
+        patch.object(rag, "_configure_settings", side_effect=_stub_configure_settings),
+        patch.object(rag, "_FilteredHybridRetriever", return_value=MagicMock()),
+        patch.object(rag, "CondensePlusContextChatEngine") as mce,
+    ):
+        mce.from_defaults.return_value = mock_engine
+        out = rag.answer_from_qdrant(
+            "What is the rent growth cap?",
+            "org_test",
+            [
+                HumanMessage(content="Summarize Maple Plaza lease terms."),
+                AIMessage(content="I found lease terms in the OM."),
+            ],
+        )
+
+    assert out["answer"] == expected_answer
     assert len(out["sources"]) == 1
-    assert "Conversation history (oldest first):" in fake_llm.captured_prompt
-    assert "Current user question: What is the rent growth cap?" in fake_llm.captured_prompt
-    assert (
-        "[Maple_Plaza_OM.pdf p.12] | Lease Terms | property_address=1551 busse rd | "
-        "city=elk grove village | state=IL | zip=60007 | market=chicago | "
-        "submarket=nw o'hare | owner=example owner llc"
-    ) in fake_llm.captured_prompt
+    assert "rent growth cap" in out["sources"][0]["text"]
+
+
+def test_answer_from_qdrant_includes_rerank_postprocessor_when_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("CREDBL_RAG_RERANK", "1")
+    rag.clear_rag_cache()
+    mock_engine = MagicMock()
+    mock_engine.chat.return_value = AgentChatResponse(response="ok", source_nodes=[])
+    captured: dict[str, Any] = {}
+
+    def _capture_from_defaults(**kwargs: Any) -> MagicMock:
+        captured["node_postprocessors"] = kwargs.get("node_postprocessors")
+        return mock_engine
+
+    mock_ce_cls = MagicMock()
+    mock_ce_cls.from_defaults.side_effect = _capture_from_defaults
+
+    with (
+        patch.object(rag, "_configure_settings", side_effect=_stub_configure_settings),
+        patch.object(rag, "_FilteredHybridRetriever", return_value=MagicMock()),
+        patch.object(rag, "CondensePlusContextChatEngine", mock_ce_cls),
+    ):
+        rag.answer_from_qdrant("q", "org_test", [])
+
+    pps = captured.get("node_postprocessors") or []
+    # When sentence-transformers/torch are installed, rerank runs first; otherwise only citation.
+    assert len(pps) >= 1
+    assert isinstance(pps[-1], rag._CitationContextPostprocessor)
+    if any(isinstance(p, SentenceTransformerRerank) for p in pps):
+        assert isinstance(pps[0], SentenceTransformerRerank)
 
 
 def test_normalize_source_metadata_sets_citation_file_and_pages() -> None:
@@ -353,42 +361,13 @@ def test_citation_tag_falls_back_to_chunk_when_page_unknown() -> None:
     assert tag == "[Chunk 5]"
 
 
-def test_retrieve_nodes_rerank_uses_first_query_and_postprocess(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("CREDBL_RAG_RERANK", "1")
-    monkeypatch.setenv("CREDBL_RAG_FINAL_TOP_K", "5")
-    rag.clear_rag_cache()
-    node = _FakeNodeWithScore(node=_FakeNode(text="chunk body", metadata={}), score=0.9)
-    captured: dict[str, str | None] = {}
-
-    class _FakeRerank:
-        def postprocess_nodes(self, nodes, query_str=None, query_bundle=None):
-            captured["query_str"] = query_str
-            return nodes
-
-    fake_retriever = MagicMock()
-    fake_retriever.retrieve.return_value = [node]
-
-    with patch.object(rag, "_cached_retriever", return_value=fake_retriever):
-        with patch.object(rag, "_cached_reranker", return_value=_FakeRerank()):
-            out = rag._retrieve_nodes_for_queries(
-                "org_1",
-                ["condensed query", "raw query"],
-                property_id="prop_z",
-            )
-
-    assert captured.get("query_str") == "condensed query"
-    assert len(out) == 1
-
-
-def test_filter_nodes_skips_similarity_cutoff_when_disabled(
+def test_filter_retrieved_nodes_skips_similarity_cutoff_when_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("CREDBL_RAG_SIMILARITY_CUTOFF", "0.5")
     hi = _FakeNodeWithScore(node=_FakeNode(text="a", metadata={}), score=0.1)
     lo = _FakeNodeWithScore(node=_FakeNode(text="b", metadata={}), score=0.9)
-    kept = rag._filter_nodes([hi, lo], apply_similarity_cutoff=False)
+    kept = rag._filter_retrieved_nodes([hi, lo], apply_similarity_cutoff=False)
     texts = [rag._node_text(n) for n in kept]
     assert "a" in texts and "b" in texts
 

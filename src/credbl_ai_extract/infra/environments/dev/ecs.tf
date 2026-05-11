@@ -276,6 +276,7 @@ resource "aws_ecs_task_definition" "api" {
         { name = "CREDBL_RAG_RERANK_TOP_N", value = "15" },
         { name = "CREDBL_RAG_RERANK", value = "false" },
         { name = "CREDBL_RAG_HYBRID", value = "true" },
+        { name = "CREDBL_RAG_CONTEXT_WINDOW", value = "20000" },
         { name = "CREDBL_LLAMA_PARSE_RESULT_TYPE", value = "markdown" },
         { name = "CREDBL_DEFAULT_TENANT_ID", value = "credbl" },
         { name = "PGSSLMODE", value = "require" },
