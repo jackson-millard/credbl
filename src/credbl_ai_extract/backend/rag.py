@@ -11,6 +11,10 @@ reranking is on, similarity cutoff is skipped because scores are from the cross-
 
 Conversation uses ``CondensePlusContextChatEngine`` with ``ChatMemoryBuffer`` so follow-ups are
 condensed into standalone retrieval queries before Qdrant search.
+
+``CREDBL_RAG_MAX_OUTPUT_TOKENS`` caps Gemini ``max_tokens`` so LlamaIndex's PromptHelper never
+reserves more output budget than fits under ``CREDBL_RAG_CONTEXT_WINDOW`` (fixes negative
+"available context size" during synthesis).
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from llama_index.core import Settings, VectorStoreIndex
+from llama_index.core.indices.prompt_helper import PromptHelper
 from llama_index.core.base.base_retriever import BaseRetriever
 from llama_index.core.base.llms.types import ChatMessage, MessageRole
 from llama_index.core.chat_engine import CondensePlusContextChatEngine
@@ -115,16 +120,32 @@ def _configure_settings() -> None:
     embed_model_name = os.getenv("GEMINI_EMBEDDING_MODEL", "models/gemini-2.5-flash").strip()
     temperature_raw = os.getenv("CREDBL_RAG_CHAT_TEMPERATURE", "").strip()
     context_window = _env_int("CREDBL_RAG_CONTEXT_WINDOW", 15000)
-    fp = (api_key, model, embed_model_name, temperature_raw, context_window)
+    max_output_cap = _env_int("CREDBL_RAG_MAX_OUTPUT_TOKENS", 4096)
+    # Leave headroom for CondensePlusContext + long STRICT_* prompts in PromptHelper math.
+    input_headroom = max(3072, context_window // 4)
+    max_output = max(256, min(max_output_cap, context_window - input_headroom))
+    fp = (api_key, model, embed_model_name, temperature_raw, context_window, max_output_cap)
     if _SETTINGS_FP == fp:
         return
 
-    llm_kwargs: Dict[str, Any] = {"model": model, "api_key": api_key, "built_in_tool": None}
+    llm_kwargs: Dict[str, Any] = {
+        "model": model,
+        "api_key": api_key,
+        "built_in_tool": None,
+        # Align with CREDBL_RAG_CONTEXT_WINDOW so PromptHelper never reserves more output
+        # tokens than fit under our cap (avoids "available context size" negative).
+        "context_window": context_window,
+        "max_tokens": max_output,
+    }
     if temperature_raw:
         llm_kwargs["temperature"] = float(temperature_raw)
     Settings.llm = GoogleGenAI(**llm_kwargs)
     Settings.embed_model = GoogleGenAIEmbedding(model_name=embed_model_name, api_key=api_key)
+    # Replacing the LLM does not clear LlamaIndex's cached PromptHelper; rebuild so
+    # context_window / num_output match the new GoogleGenAI metadata.
+    Settings.prompt_helper = PromptHelper.from_llm_metadata(Settings.llm.metadata)
     Settings.context_window = context_window
+    Settings.num_output = max_output
     _SETTINGS_FP = fp
 
 

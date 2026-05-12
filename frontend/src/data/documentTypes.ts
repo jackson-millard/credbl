@@ -8,6 +8,5 @@ export const FALLBACK_DOCUMENT_TYPES: { key: string; label: string }[] = [
   { key: "appraisal", label: "Appraisal" },
   { key: "lease_comp", label: "Lease Comp" },
   { key: "sale_comp", label: "Sale Comp" },
-  { key: "flyer", label: "Flyer" },
   { key: "other", label: "Other" },
 ];

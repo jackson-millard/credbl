@@ -374,6 +374,14 @@ h2 {
   margin: 0;
 }
 
+.ask-chat-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
 .ask-clear-chat {
   border: 1px solid var(--border);
   background: var(--bg);
