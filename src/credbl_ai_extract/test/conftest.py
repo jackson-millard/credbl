@@ -13,10 +13,16 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="Path to a PDF to parse (repeatable). Default: bundled sample OM under test/pdfs/.",
     )
     parser.addoption(
+        "--word",
+        action="append",
+        default=None,
+        help="Path to a .doc or .docx file for LlamaParse (repeatable). Required for Word integration tests.",
+    )
+    parser.addoption(
         "--markdown-out",
         action="store",
         default=None,
-        help="Directory to write generated .md files (one per input PDF).",
+        help="Directory to write generated .md files (PDF/Word integration tests).",
     )
     parser.addoption(
         "--markdown",
@@ -45,6 +51,14 @@ def pdf_paths(request: pytest.FixtureRequest) -> list[Path]:
     if not default.is_file():
         pytest.skip(f"Default PDF not found: {default} (pass --pdf PATH)")
     return [default]
+
+
+@pytest.fixture
+def word_paths(request: pytest.FixtureRequest) -> list[Path]:
+    raw = request.config.getoption("--word")
+    if not raw:
+        pytest.skip("Pass --word PATH to run Word LlamaParse integration tests (see test_worker_word_to_markdown.py).")
+    return [Path(p).expanduser().resolve() for p in raw]
 
 
 @pytest.fixture

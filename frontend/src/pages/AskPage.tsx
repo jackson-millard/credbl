@@ -56,8 +56,8 @@ function sourceBasename(rawPath: string): string {
   return parts[parts.length - 1] || withoutScheme;
 }
 
-function isHashPdfFilename(name: string): boolean {
-  return /^[a-f0-9]{64}\.pdf$/i.test(name.trim());
+function isHashStorageObjectFilename(name: string): boolean {
+  return /^[a-f0-9]{64}\.(?:pdf|doc|docx)$/i.test(name.trim());
 }
 
 function sourceCitationLabel(source: SourceChunk, fallbackIndex: number): string {
@@ -74,7 +74,7 @@ function sourceCitationLabel(source: SourceChunk, fallbackIndex: number): string
     "";
   const basename = rawFile ? sourceBasename(rawFile) : "";
   const filename =
-    displayName || (basename && !isHashPdfFilename(basename) ? basename : "");
+    displayName || (basename && !isHashStorageObjectFilename(basename) ? basename : "");
   const pageStart =
     coercePage(metadata.citation_page_start) ??
     coercePage(metadata.page_start) ??

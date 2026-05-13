@@ -77,9 +77,34 @@ def aws_region_from_env() -> Optional[str]:
     return region or None
 
 
-def build_s3_key(org_id: str, document_type: str, content_sha256_hex: str) -> str:
+_ALLOWED_S3_OBJECT_EXTENSIONS = frozenset({".pdf", ".doc", ".docx"})
+
+
+def build_s3_key(
+    org_id: str,
+    document_type: str,
+    content_sha256_hex: str,
+    *,
+    object_ext: str = ".pdf",
+) -> str:
     """Org-scoped key; worker infers document type from path segment before filename."""
+    ext = object_ext.lower()
+    if ext not in _ALLOWED_S3_OBJECT_EXTENSIONS:
+        raise ValueError(
+            f"Unsupported object_ext {object_ext!r}; expected one of: {sorted(_ALLOWED_S3_OBJECT_EXTENSIONS)}"
+        )
     prefix = s3_prefix_from_env()
-    filename = f"{content_sha256_hex}.pdf"
+    filename = f"{content_sha256_hex}{ext}"
     parts = [p for p in [prefix, org_id, document_type, filename] if p]
     return "/".join(parts)
+
+
+def content_type_for_upload_suffix(suffix: str) -> str:
+    """MIME type for S3 Content-Type / presigned download (``suffix`` includes the dot, e.g. ``.docx``)."""
+    ext = suffix.lower()
+    mapping = {
+        ".pdf": "application/pdf",
+        ".doc": "application/msword",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    }
+    return mapping.get(ext, "application/octet-stream")

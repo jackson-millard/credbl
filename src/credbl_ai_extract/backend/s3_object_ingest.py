@@ -1,4 +1,4 @@
-"""S3 PDF → LlamaParse → Qdrant ingestion (shared by SQS worker and manual reindex CLI)."""
+"""S3 documents (PDF, Word) → LlamaParse → Qdrant ingestion (shared by SQS worker and manual reindex CLI)."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from llama_index.core import Document
 from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
 from llama_index.vector_stores.qdrant import QdrantVectorStore
 
@@ -26,6 +27,7 @@ from credbl_ai_extract.backend.qdrant_vector_store_factory import (
 from credbl_ai_extract.backend.worker_config import WorkerConfig
 from credbl_ai_extract.backend.workerFunctions.markdown_ingester import ingest_markdown_documents_to_qdrant
 from credbl_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
+from credbl_ai_extract.backend.workerFunctions.word_to_markdown import word_bytes_to_markdown_documents
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +134,43 @@ def _cleanup_partial_vectors(*, config: WorkerConfig, org_id: str, bucket: str, 
     )
 
 
+def _ingest_original_filename(s3_key: str, metadata: Dict[str, str]) -> str:
+    """Filename for Word MIME/extension; prefer S3 user metadata when it matches the object suffix."""
+    suffix = Path(s3_key).suffix.lower()
+    display = (metadata.get("file-name") or "").strip()
+    key_base = Path(s3_key).name
+    if suffix in (".pdf", ".doc", ".docx") and display.lower().endswith(suffix):
+        return display
+    return key_base
+
+
+def _bytes_to_markdown_documents(
+    *,
+    raw_bytes: bytes,
+    s3_key: str,
+    metadata: Dict[str, str],
+    doc_type: DocumentType,
+    result_type: str,
+) -> list[Document]:
+    suffix = Path(s3_key).suffix.lower()
+    if suffix == ".pdf":
+        return pdf_bytes_to_markdown_documents(
+            raw_bytes,
+            result_type=result_type,
+            doc_type=doc_type,
+        )
+    if suffix in (".doc", ".docx"):
+        return word_bytes_to_markdown_documents(
+            raw_bytes,
+            original_filename=_ingest_original_filename(s3_key, metadata),
+            result_type=result_type,
+            doc_type=doc_type,
+        )
+    raise RuntimeError(
+        f"Unsupported document extension {suffix!r} for key {s3_key!r}; expected .pdf, .doc, or .docx."
+    )
+
+
 def process_s3_object_for_qdrant(
     s3_client: Any,
     config: WorkerConfig,
@@ -140,7 +179,7 @@ def process_s3_object_for_qdrant(
     bucket: str,
     key: str,
 ) -> None:
-    """Fetch one S3 PDF, parse to markdown with LlamaParse, chunk/embed/upsert with LlamaIndex + Qdrant."""
+    """Fetch one S3 object (PDF or Word), parse to markdown with LlamaParse, chunk/embed/upsert."""
     response = s3_client.get_object(Bucket=bucket, Key=key)
     metadata = {k.lower(): v for k, v in (response.get("Metadata") or {}).items()}
     raw_bytes = response["Body"].read()
@@ -175,10 +214,12 @@ def process_s3_object_for_qdrant(
                 config.vector_db_collection,
             )
 
-        documents = pdf_bytes_to_markdown_documents(
-            raw_bytes,
-            result_type=config.llama_parse_result_type,
+        documents = _bytes_to_markdown_documents(
+            raw_bytes=raw_bytes,
+            s3_key=key,
+            metadata=metadata,
             doc_type=doc_type,
+            result_type=config.llama_parse_result_type,
         )
 
         logger.debug("LlamaParse documents detail: %s", documents)
@@ -195,7 +236,7 @@ def process_s3_object_for_qdrant(
                 org_id=org_id,
                 content_sha256=content_sha256,
                 error_code="parse_error",
-                message="No document pages were extracted from this PDF.",
+                message="No document content was extracted from this file after parsing.",
             )
             raise IngestionTerminalFailure()
 

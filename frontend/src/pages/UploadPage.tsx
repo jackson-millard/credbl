@@ -111,7 +111,7 @@ export default function UploadPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!file) {
-      setError("Choose a PDF file.");
+      setError("Choose a PDF or Word file (.pdf, .doc, .docx).");
       setResult(null);
       return;
     }
@@ -308,11 +308,11 @@ export default function UploadPage() {
         </label>
 
         <label>
-          PDF file
+          Document file
           <input
             type="file"
             name="file"
-            accept="application/pdf,.pdf"
+            accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             required
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
@@ -348,7 +348,7 @@ export default function UploadPage() {
           hidden={!uploadsOpen}
         >
           <p className="upload-history-note">
-            The same PDF (SHA-256) cannot be uploaded again after ingestion completes.
+            The same file (SHA-256) cannot be uploaded again after ingestion completes.
             Failed uploads can be retried. Removing a row only deletes the record, not the
             object in S3.
           </p>

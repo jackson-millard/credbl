@@ -1,50 +1,38 @@
 from __future__ import annotations
 
-import logging
-import os
 import re
 from typing import List
-from llama_cloud import LlamaCloud
+
 from llama_index.core import Document
 
 from credbl_ai_extract.backend.document_types import DocumentType
+from credbl_ai_extract.backend.utils import ParseTier
+from credbl_ai_extract.backend.workerFunctions.llamaparse_markdown import (
+    DEFAULT_AGENTIC_OPTIONS,
+    DEFAULT_OUTPUT_OPTIONS,
+    DEFAULT_PROCESSING_OPTIONS,
+    run_llama_parse_markdown,
+    strip_markdown_images,
+)
 from llama_cloud.types.parsing_create_params import (
     AgenticOptions,
     OutputOptions,
     ProcessingOptions,
 )
-from credbl_ai_extract.backend.utils import ParseTier, llama_cloud_project_id, llama_cloud_organization_id, default_tier, require_llama_cloud_api_key
 
-logger = logging.getLogger(__name__)
-
-_CONTENT_GUIDELINE = (
-    "Extract only meaningful document content. "
-    "Ignore decorative or marketing text inside photos, logos, "
-    "background images, watermarks, and illustrations. "
-    "Keep text from charts, tables, maps, floor plans, and labeled figures "
-    "only when it is relevant to the document."
-)
-
-DEFAULT_OUTPUT_OPTIONS: OutputOptions = {
-    "markdown": {
-        "annotate_links": True,
-        "tables": {"compact_markdown_tables": True},
-    }
-}
-
-DEFAULT_PROCESSING_OPTIONS: ProcessingOptions = {
-    "ignore": {
-        "ignore_text_in_image": True,
-        "ignore_diagonal_text": True,
-    }
-}
-
-DEFAULT_AGENTIC_OPTIONS: AgenticOptions = {"custom_prompt": _CONTENT_GUIDELINE}
+# Re-export for callers/tests that imported from this module.
+__all__ = [
+    "DEFAULT_AGENTIC_OPTIONS",
+    "DEFAULT_OUTPUT_OPTIONS",
+    "DEFAULT_PROCESSING_OPTIONS",
+    "pdf_bytes_to_markdown_documents",
+]
 
 _ATX_HEADING_RE = re.compile(r"^(#{1,6})\s+")
 # Page joins and parser noise — not real body content for orphan-heading detection.
 _THEMATIC_BREAK_RE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
 _HTML_COMMENT_LINE_RE = re.compile(r"^\s*<!--.*?-->\s*$")
+
 
 def pdf_bytes_to_markdown_documents(
     pdf_bytes: bytes,
@@ -60,80 +48,23 @@ def pdf_bytes_to_markdown_documents(
 ) -> List[Document]:
     """Parse PDF bytes to markdown using Llama Cloud ``client.parsing.parse`` (v2 multipart API).
 
-    Matches the documented pattern: ``LlamaCloud(api_key=...)``, then ``parsing.parse`` with
-    ``upload_file``, ``tier``, ``version``, and nested ``output_options`` / ``processing_options``.
-
     ``result_type`` is recorded on document metadata only (markdown is always requested).
-    ``tier`` defaults to env ``CREDBLLLAMA_PARSE_TIER`` or ``agentic_plus``.
+    ``tier`` defaults to env ``CREDBL_LLAMA_PARSE_TIER`` or ``agentic_plus``.
     """
-    api_key = require_llama_cloud_api_key()
-    project_id = llama_cloud_project_id()
-    organization_id = llama_cloud_organization_id()
-    resolved_tier = tier if tier is not None else default_tier()
-
-    out_opts = output_options if output_options is not None else DEFAULT_OUTPUT_OPTIONS
-    proc_opts = processing_options if processing_options is not None else DEFAULT_PROCESSING_OPTIONS
-    agent_opts = agentic_options if agentic_options is not None else DEFAULT_AGENTIC_OPTIONS
-
-    timeout = parse_timeout
-    if timeout is None:
-        timeout = float(os.getenv("CREDBL_LLAMA_PARSE_TIMEOUT", "7200"))
-
-    client = LlamaCloud(api_key=api_key)
-    logger.info(
-        "LlamaParse request tier=%s pdf_bytes=%d timeout_s=%s project_id=%s",
-        resolved_tier,
-        len(pdf_bytes),
-        timeout,
-        project_id or "(default)",
+    run = run_llama_parse_markdown(
+        ("document.pdf", pdf_bytes, "application/pdf"),
+        tier=tier,
+        version=version,
+        output_options=output_options,
+        processing_options=processing_options,
+        agentic_options=agentic_options,
+        parse_timeout=parse_timeout,
+        log_bytes_label="pdf",
     )
 
-    parse_kw: dict = {
-        "upload_file": ("document.pdf", pdf_bytes, "application/pdf"),
-        "tier": resolved_tier,
-        "version": version,
-        "output_options": out_opts,
-        "processing_options": proc_opts,
-        "agentic_options": agent_opts,
-        "expand": ["markdown"],
-        "timeout": timeout,
-    }
-    if project_id is not None:
-        parse_kw["project_id"] = project_id
-    if organization_id is not None:
-        parse_kw["organization_id"] = organization_id
-
-    result = client.parsing.parse(**parse_kw)
-
-    if result.markdown is None:
-        logger.error(
-            "LlamaParse returned no markdown job_id=%s status=%s",
-            result.job.id,
-            getattr(result.job, "status", ""),
-        )
-        raise RuntimeError(
-            f"Llama Cloud parse job {result.job.id} returned no markdown (job status={result.job.status})"
-        )
-
-    pages = result.markdown.pages
-    logger.info(
-        "LlamaParse done job_id=%s status=%s pages=%d combined_raw_chars=%d",
-        result.job.id,
-        getattr(result.job, "status", ""),
-        len(pages),
-        sum(
-            len(getattr(p, "markdown", "") or "")
-            for p in pages
-            if getattr(p, "markdown", None)
-        ),
-    )
     documents: list[Document] = []
-    for i, page in enumerate(pages):
-        md = getattr(page, "markdown", None)
-        if not (isinstance(md, str) and md.strip()):
-            continue
-        page_number = getattr(page, "page_number", None)
-        page_text = _clean_markdown(md.strip())
+    for page in run.pages:
+        page_text = _clean_markdown(page.markdown)
         if not page_text:
             continue
         documents.append(
@@ -143,20 +74,21 @@ def pdf_bytes_to_markdown_documents(
                     "document_type": doc_type.key,
                     "source_format": "pdf",
                     "parsed_format": result_type,
-                    "page_or_doc_index": i,
-                    "page_number": page_number,
+                    "page_or_doc_index": page.page_or_doc_index,
+                    "page_number": page.page_number,
                     "content_kind": "document_markdown",
-                    "llama_parse_job_id": result.job.id,
-                    "llama_parse_tier": resolved_tier,
+                    "llama_parse_job_id": str(run.job_id),
+                    "llama_parse_tier": run.tier,
                 },
             )
         )
     return documents
 
+
 def _clean_markdown(text: str) -> str:
     """Clean up markdown text to remove noise and improve readability."""
     text = text.replace("\r\n", "\n")
-    text = _strip_markdown_images(text)
+    text = strip_markdown_images(text)
     text = _drop_orphan_headings(text)
     text = _collapse_stacked_page_join_rules(text)
 
@@ -188,16 +120,6 @@ def _clean_markdown(text: str) -> str:
     cleaned = "\n".join(kept)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
     return cleaned
-
-def _strip_markdown_images(text: str) -> str:
-    """Remove embedded images from parser output (alt text + image reference)."""
-    # Inline: ![description](path_or_url)
-    text = re.sub(r"!\[[^\]]*\]\(\s*[^)]*\)", "", text)
-    # Reference-style: ![alt][ref]
-    text = re.sub(r"!\[[^\]]*\]\[[^\]]*\]", "", text)
-    # HTML images if the parser emits them
-    text = re.sub(r"<img\b[^>]*>", "", text, flags=re.IGNORECASE)
-    return text
 
 
 def _atx_heading_level(line: str) -> int | None:
@@ -279,6 +201,7 @@ def _collapse_stacked_page_join_rules(text: str) -> str:
     """After orphan headings are removed, multiple ``---`` page joins can sit adjacent; collapse to one gap."""
     text = re.sub(r"(?:\n\s*---\s*){2,}\n", "\n\n", text)
     return text
+
 
 def _looks_like_layout_noise(line: str) -> bool:
     # Single token like "B", "4", "FACP"

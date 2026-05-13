@@ -208,3 +208,50 @@ def test_process_s3_object_completed_status_write_failure_does_not_mark_failed()
 
     update_mock.assert_called_once()
     persist_mock.assert_not_called()
+
+
+def test_process_s3_object_docx_calls_word_parser() -> None:
+    s3_client = _FakeS3Client(
+        {
+            "org-id": "org_test",
+            "upload-id": "0f3d126b-b906-455f-8f76-79b91d8a9bd5",
+            "document-type": "offering_memorandum",
+            "content-sha256": "498326aa7e693f01d67218ad90fd1b04be000c5d7c2a576ac6cae9be24762550",
+            "file-name": "Lease memo.docx",
+        }
+    )
+    config = SimpleNamespace(llama_parse_result_type="markdown", vector_db_collection="credbl_doc_chunks")
+
+    with (
+        patch("credbl_ai_extract.backend.s3_object_ingest.get_document_type", return_value=SimpleNamespace(key="offering_memorandum")),
+        patch(
+            "credbl_ai_extract.backend.s3_object_ingest.parse_upload_metadata_from_s3_metadata",
+            return_value=SimpleNamespace(upload_file_name="Lease memo.docx"),
+        ),
+        patch("credbl_ai_extract.backend.s3_object_ingest.qdrant_hybrid_enabled", return_value=False),
+        patch(
+            "credbl_ai_extract.backend.s3_object_ingest.normalized_document_metadata_from_upload",
+            return_value=SimpleNamespace(),
+        ),
+        patch("credbl_ai_extract.backend.s3_object_ingest.pdf_bytes_to_markdown_documents") as pdf_mock,
+        patch(
+            "credbl_ai_extract.backend.s3_object_ingest.word_bytes_to_markdown_documents",
+            return_value=[SimpleNamespace(text="word chunk")],
+        ) as word_mock,
+        patch("credbl_ai_extract.backend.s3_object_ingest.ingest_markdown_documents_to_qdrant", return_value=2),
+        patch("credbl_ai_extract.backend.s3_object_ingest.update_upload_ingestion_sync", return_value=True),
+    ):
+        process_s3_object_for_qdrant(
+            s3_client=s3_client,
+            config=config,
+            embed_model=SimpleNamespace(),
+            vector_store=SimpleNamespace(),
+            bucket="credbl-dev-credbl-pdf-bucket",
+            key="uploads/org_test/offering_memorandum/498326aa7e693f01d67218ad90fd1b04be000c5d7c2a576ac6cae9be24762550.docx",
+        )
+
+    pdf_mock.assert_not_called()
+    word_mock.assert_called_once()
+    call_kw = word_mock.call_args.kwargs
+    assert call_kw["original_filename"] == "Lease memo.docx"
+    assert call_kw["result_type"] == "markdown"

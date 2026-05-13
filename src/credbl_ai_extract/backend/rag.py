@@ -734,30 +734,33 @@ def _node_metadata(node_with_score: Any) -> Dict[str, Any]:
 
 def _citation_display_name_raw(metadata: Dict[str, Any]) -> str:
     upload = str(metadata.get("upload_file_name") or "").strip()
-    if upload and not _is_hash_pdf_filename(upload):
+    if upload and not _is_hash_storage_filename(upload):
         return upload
     for key in ("source_file", "key"):
         raw = str(metadata.get(key) or "").strip()
         if raw:
             candidate = os.path.basename(raw.replace("\\", "/"))
-            if candidate and not _is_hash_pdf_filename(candidate):
+            if candidate and not _is_hash_storage_filename(candidate):
                 return candidate
     oid = str(metadata.get("object_id") or "").strip()
     if oid.startswith("s3://"):
         path = oid.split("/", 3)[-1] if oid.count("/") >= 3 else oid
         candidate = os.path.basename(path.replace("\\", "/"))
-        if candidate and not _is_hash_pdf_filename(candidate):
+        if candidate and not _is_hash_storage_filename(candidate):
             return candidate
     return ""
 
 
 _CITATION_DISPLAY_SANITIZE_RE = re.compile(r"[\r\n\]]+")
-_HASH_PDF_NAME_RE = re.compile(r"^[a-f0-9]{64}\.pdf$", re.IGNORECASE)
+_HASH_STORAGE_OBJECT_NAME_RE = re.compile(
+    r"^[a-f0-9]{64}\.(?:pdf|doc|docx)$",
+    re.IGNORECASE,
+)
 
 
-def _is_hash_pdf_filename(name: str) -> bool:
+def _is_hash_storage_filename(name: str) -> bool:
     value = (name or "").strip()
-    return bool(_HASH_PDF_NAME_RE.fullmatch(value))
+    return bool(_HASH_STORAGE_OBJECT_NAME_RE.fullmatch(value))
 
 
 def _sanitize_citation_display(name: str, *, max_len: int = 200) -> str:
