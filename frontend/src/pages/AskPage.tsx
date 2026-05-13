@@ -491,10 +491,10 @@ export default function AskPage() {
           {messages.length > 0 ? (
             <div className="ask-chat-header-actions">
               <button type="button" className="ask-clear-chat" onClick={exportChatMarkdown}>
-                Export Markdown
+                Export Chat
               </button>
               <button type="button" className="ask-clear-chat" onClick={clearChat}>
-                Clear chat
+                Clear Chat
               </button>
             </div>
           ) : null}
