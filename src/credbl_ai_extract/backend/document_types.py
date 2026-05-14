@@ -54,13 +54,6 @@ _DOCUMENT_TYPES: Dict[str, DocumentType] = {
         chunk_size=1400,
         chunk_overlap=150,
     ),
-    "flyer": DocumentType(
-        key="flyer",
-        label="Flyer",
-        extraction_instructions="Extract headline property facts, broker info, and marketing metrics.",
-        chunk_size=1200,
-        chunk_overlap=150,
-    ),
     "other": DocumentType(
         key="other",
         label="Other",

@@ -25,7 +25,6 @@ class DocumentTypeKey(str, Enum):
     appraisal = "appraisal"
     lease_comp = "lease_comp"
     sale_comp = "sale_comp"
-    flyer = "flyer"
     other = "other"
 
 

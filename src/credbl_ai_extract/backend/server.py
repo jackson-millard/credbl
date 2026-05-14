@@ -37,11 +37,12 @@ from credbl_ai_extract.backend.deps import (
 from credbl_ai_extract.backend.document_types import list_document_types
 from credbl_ai_extract.backend.metadata_ingestion import UploadMetadataInput, normalize_document_type
 from credbl_ai_extract.backend.utils import (
+    build_s3_key,
+    content_type_for_upload_suffix,
     cors_origins_from_env,
     env_bool,
     s3_bucket_from_env,
     aws_region_from_env,
-    build_s3_key,
 )
 from credbl_ai_extract.logging_config import configure_credbl_logging, request_id_var
 
@@ -306,7 +307,7 @@ async def download_upload(
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> UploadDownloadOut:
-    """Return a short-lived presigned S3 URL so the user can download the original PDF."""
+    """Return a short-lived presigned S3 URL so the user can download the original upload."""
     result = await session.execute(
         select(TenantUpload).where(
             TenantUpload.id == upload_id,
@@ -334,7 +335,7 @@ async def download_upload(
             Params={
                 "Bucket": bucket,
                 "Key": row.s3_key,
-                "ResponseContentType": "application/pdf",
+                "ResponseContentType": content_type_for_upload_suffix(Path(row.s3_key).suffix),
                 "ResponseContentDisposition": (
                     f'attachment; filename="{row.file_name}"'
                 ),
@@ -686,6 +687,20 @@ async def _upload_pdf(
             submarket=submarket,
         )
 
+        raw_name = (file.filename or "").strip()
+        if not raw_name:
+            raise HTTPException(
+                status_code=400,
+                detail="A file name with a .pdf, .doc, .docx, or .csv extension is required.",
+            )
+        object_ext = Path(raw_name).suffix.lower()
+        if object_ext not in (".pdf", ".doc", ".docx", ".csv"):
+            raise HTTPException(
+                status_code=400,
+                detail="Supported types: PDF, Word (.pdf, .doc, .docx), CSV (.csv).",
+            )
+        upload_content_type = content_type_for_upload_suffix(object_ext)
+
         contents = await file.read()
         digest = hashlib.sha256(contents).hexdigest()
         logger.info(
@@ -710,7 +725,7 @@ async def _upload_pdf(
                     detail="content_sha256 does not match the uploaded file.",
                 )
 
-        s3_key = build_s3_key(org_id, upload_meta.document_type.value, digest)
+        s3_key = build_s3_key(org_id, upload_meta.document_type.value, digest, object_ext=object_ext)
         bucket = s3_bucket_from_env()
         region = aws_region_from_env()
         s3_client = boto3.client("s3", region_name=region)
@@ -768,7 +783,7 @@ async def _upload_pdf(
                 dup.ingestion_error_code = None
                 dup.document_type = upload_meta.document_type.value
                 dup.s3_key = s3_key
-                dup.file_name = file.filename or "document.pdf"
+                dup.file_name = raw_name
                 dup.property_address = upload_meta.property_address
                 dup.property_name = upload_meta.property_name
                 dup.uploaded_by_user_id = user_id
@@ -791,7 +806,7 @@ async def _upload_pdf(
                 content_sha256=digest,
                 document_type=upload_meta.document_type.value,
                 s3_key=s3_key,
-                file_name=file.filename or "document.pdf",
+                file_name=raw_name,
                 property_address=upload_meta.property_address,
                 property_name=upload_meta.property_name,
                 uploaded_by_user_id=user_id,
@@ -878,10 +893,10 @@ async def _upload_pdf(
                 bucket,
                 s3_key,
                 ExtraArgs={
-                    "ContentType": "application/pdf",
+                    "ContentType": upload_content_type,
                     "Metadata": {
                         "document-type": upload_meta.document_type.value,
-                        "file-name": (file.filename or "document.pdf").strip()[:1024],
+                        "file-name": raw_name[:1024],
                         "property-address": upload_meta.property_address,
                         "property-name": upload_meta.property_name or "",
                         "owner": upload_meta.owner or "",

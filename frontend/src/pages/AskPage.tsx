@@ -56,8 +56,8 @@ function sourceBasename(rawPath: string): string {
   return parts[parts.length - 1] || withoutScheme;
 }
 
-function isHashPdfFilename(name: string): boolean {
-  return /^[a-f0-9]{64}\.pdf$/i.test(name.trim());
+function isHashStorageObjectFilename(name: string): boolean {
+  return /^[a-f0-9]{64}\.(?:pdf|doc|docx|csv)$/i.test(name.trim());
 }
 
 function sourceCitationLabel(source: SourceChunk, fallbackIndex: number): string {
@@ -74,7 +74,7 @@ function sourceCitationLabel(source: SourceChunk, fallbackIndex: number): string
     "";
   const basename = rawFile ? sourceBasename(rawFile) : "";
   const filename =
-    displayName || (basename && !isHashPdfFilename(basename) ? basename : "");
+    displayName || (basename && !isHashStorageObjectFilename(basename) ? basename : "");
   const pageStart =
     coercePage(metadata.citation_page_start) ??
     coercePage(metadata.page_start) ??
@@ -130,6 +130,55 @@ function newId(): string {
   return typeof crypto !== "undefined" && crypto.randomUUID
     ? crypto.randomUUID()
     : `id-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function exportableMessages(messages: ChatMessage[]): ChatMessage[] {
+  return messages.filter((m) => !(m.role === "assistant" && m.pending));
+}
+
+function chatToMarkdown(messages: ChatMessage[], conversationId: string): string {
+  const date = new Date().toISOString().slice(0, 10);
+  const parts: string[] = [
+    ["# Document chat export", `Exported ${date} · \`${conversationId}\``, "---"].join("\n"),
+  ];
+  let turn = 0;
+  let turnLines: string[] = [];
+
+  const flushTurn = () => {
+    if (turnLines.length === 0) return;
+    parts.push(turnLines.join("\n"));
+    turnLines = [];
+  };
+
+  for (const m of messages) {
+    if (m.role === "user") {
+      flushTurn();
+      turn += 1;
+      const body = m.text.replace(/\r\n/g, "\n").trimEnd();
+      turnLines = [`## ${turn}`, "**You**", body];
+      continue;
+    }
+    const body = m.text.replace(/\r\n/g, "\n").trimEnd();
+    const label = m.error ? "**Assistant (error)**" : "**Assistant**";
+    turnLines.push(label, body);
+    flushTurn();
+  }
+  flushTurn();
+
+  return parts.join("\n").trimEnd() + "\n";
+}
+
+function downloadTextFile(filename: string, content: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 function SourcesBlock({
@@ -373,6 +422,17 @@ export default function AskPage() {
     }
   }, [conversationId, prompt, getToken, orgId, selectedPropertyIds]);
 
+  const exportChatMarkdown = useCallback(() => {
+    const toExport = exportableMessages(messages);
+    if (toExport.length === 0) return;
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadTextFile(
+      `credible-chat-${stamp}.md`,
+      chatToMarkdown(toExport, conversationId),
+      "text/markdown;charset=utf-8",
+    );
+  }, [messages, conversationId]);
+
   const clearChat = useCallback(async () => {
     const idToClear = conversationId;
     try {
@@ -429,9 +489,14 @@ export default function AskPage() {
         <div className="ask-page-title-row">
           <h1>Query Your Documents</h1>
           {messages.length > 0 ? (
-            <button type="button" className="ask-clear-chat" onClick={clearChat}>
-              Clear chat
-            </button>
+            <div className="ask-chat-header-actions">
+              <button type="button" className="ask-clear-chat" onClick={exportChatMarkdown}>
+                Export Chat
+              </button>
+              <button type="button" className="ask-clear-chat" onClick={clearChat}>
+                Clear Chat
+              </button>
+            </div>
           ) : null}
         </div>
         <p>
