@@ -1,5 +1,5 @@
 import { useAuth } from "@clerk/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
@@ -239,9 +239,94 @@ function SourcesBlock({
   );
 }
 
+const AskChatMessage = memo(function AskChatMessage({
+  message,
+  sourcesOpen,
+  onToggleSources,
+}: {
+  message: ChatMessage;
+  sourcesOpen: boolean;
+  onToggleSources: (messageId: string) => void;
+}) {
+  if (message.role === "user") {
+    return (
+      <div className="ask-msg ask-msg-user">
+        <div className="ask-msg-label">You</div>
+        <div className="ask-msg-bubble ask-msg-bubble-user">{message.text}</div>
+      </div>
+    );
+  }
+  const pending = message.pending === true;
+  const sources = message.sources ?? [];
+  return (
+    <div className="ask-msg ask-msg-assistant">
+      <div className="ask-msg-label">Answer</div>
+      {pending ? (
+        <div className="ask-msg-bubble ask-msg-bubble-assistant ask-msg-pending">
+          <span className="ask-msg-thinking">Thinking…</span>
+        </div>
+      ) : (
+        <>
+          {message.error ? (
+            <div className="ask-msg-bubble ask-msg-bubble-assistant ask-msg-error">{message.text}</div>
+          ) : (
+            <div className="ask-msg-bubble ask-msg-bubble-assistant ask-msg-md">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.text}</ReactMarkdown>
+            </div>
+          )}
+          {!message.error && sources.length > 0 ? (
+            <SourcesBlock
+              messageId={message.id}
+              sources={sources}
+              open={sourcesOpen}
+              onToggle={() => onToggleSources(message.id)}
+            />
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+});
+
+function AskQuestionComposer({
+  loading,
+  onSubmit,
+}: {
+  loading: boolean;
+  onSubmit: (trimmed: string, clearDraft: () => void) => void | Promise<void>;
+}) {
+  const [draft, setDraft] = useState("");
+
+  const runSubmit = useCallback(() => {
+    const trimmed = draft.trim();
+    void onSubmit(trimmed, () => setDraft(""));
+  }, [draft, onSubmit]);
+
+  return (
+    <>
+      <label htmlFor="prompt">Your question</label>
+      <textarea
+        id="prompt"
+        placeholder="e.g. What are the main obligations in section 3?"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(ev) => {
+          if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
+            ev.preventDefault();
+            runSubmit();
+          }
+        }}
+        disabled={loading}
+      />
+      <button type="button" className="ask-submit" onClick={runSubmit} disabled={loading}>
+        Submit
+      </button>
+    </>
+  );
+}
+
 export default function AskPage() {
   const { getToken, orgId } = useAuth();
-  const [prompt, setPrompt] = useState("");
   const [status, setStatus] = useState("");
   const [statusError, setStatusError] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(loadStoredMessages);
@@ -338,89 +423,98 @@ export default function AskPage() {
     };
   }, [isPropertyDropdownOpen]);
 
-  const submitPrompt = useCallback(async () => {
-    const trimmed = prompt.trim();
-    if (!trimmed) {
-      setStatus("Enter a question.");
-      setStatusError(true);
-      return;
-    }
-    setStatus("Loading…");
-    setStatusError(false);
-    setLoading(true);
-
-    const userId = newId();
-    const assistantId = newId();
-
-    setMessages((prev) => [
+  const toggleSourcesForMessage = useCallback((messageId: string) => {
+    setSourcesOpenById((prev) => ({
       ...prev,
-      { id: userId, role: "user", text: trimmed },
-      {
-        id: assistantId,
-        role: "assistant",
-        text: "",
-        pending: true,
-        sources: [],
-      },
-    ]);
-    setPrompt("");
+      [messageId]: !prev[messageId],
+    }));
+  }, []);
 
-    try {
-      const auth = await apiHeaders(getToken, orgId);
-      const res = await fetch(apiUrl("/api/ask"), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...auth,
-        },
-        body: JSON.stringify({
-          prompt: trimmed,
-          conversation_id: conversationId,
-          ...(selectedPropertyIds.length > 0 ? { property_ids: selectedPropertyIds } : {}),
-        }),
-      });
-      const data = (await readApiJson<AskResponse & { detail?: unknown }>(res)) as AskResponse & {
-        detail?: unknown;
-      };
-      if (!res.ok) {
-        throw new Error(
-          messageFromFastApiBody(data, res.statusText || "Request failed"),
-        );
+  const submitAsk = useCallback(
+    async (trimmed: string, clearDraft: () => void) => {
+      if (!trimmed) {
+        setStatus("Enter a question.");
+        setStatusError(true);
+        return;
       }
-      setMessages((prev) => {
-        const next = [...prev];
-        const idx = next.findIndex((m) => m.id === assistantId);
-        if (idx === -1) return prev;
-        next[idx] = {
+      setStatus("Loading…");
+      setStatusError(false);
+      setLoading(true);
+
+      const userId = newId();
+      const assistantId = newId();
+
+      setMessages((prev) => [
+        ...prev,
+        { id: userId, role: "user", text: trimmed },
+        {
           id: assistantId,
           role: "assistant",
-          text: data.answer ?? "(empty)",
-          sources: Array.isArray(data.sources) ? data.sources : [],
+          text: "",
+          pending: true,
+          sources: [],
+        },
+      ]);
+      clearDraft();
+
+      try {
+        const auth = await apiHeaders(getToken, orgId);
+        const res = await fetch(apiUrl("/api/ask"), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...auth,
+          },
+          body: JSON.stringify({
+            prompt: trimmed,
+            conversation_id: conversationId,
+            ...(selectedPropertyIds.length > 0 ? { property_ids: selectedPropertyIds } : {}),
+          }),
+        });
+        const data = (await readApiJson<AskResponse & { detail?: unknown }>(res)) as AskResponse & {
+          detail?: unknown;
         };
-        return next;
-      });
-      setPendingIngestion(data.pending_ingestion === true);
-      setStatus("Done.");
-    } catch (e) {
-      const errText = e instanceof Error ? e.message : String(e);
-      setMessages((prev) => {
-        const next = [...prev];
-        const idx = next.findIndex((m) => m.id === assistantId);
-        if (idx === -1) return prev;
-        next[idx] = {
-          id: assistantId,
-          role: "assistant",
-          text: errText,
-          error: true,
-        };
-        return next;
-      });
-      setStatus(errText);
-      setStatusError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [conversationId, prompt, getToken, orgId, selectedPropertyIds]);
+        if (!res.ok) {
+          throw new Error(
+            messageFromFastApiBody(data, res.statusText || "Request failed"),
+          );
+        }
+        setMessages((prev) => {
+          const next = [...prev];
+          const idx = next.findIndex((m) => m.id === assistantId);
+          if (idx === -1) return prev;
+          next[idx] = {
+            id: assistantId,
+            role: "assistant",
+            text: data.answer ?? "(empty)",
+            sources: Array.isArray(data.sources) ? data.sources : [],
+          };
+          return next;
+        });
+        setPendingIngestion(data.pending_ingestion === true);
+        setStatus("Done.");
+      } catch (e) {
+        const errText = e instanceof Error ? e.message : String(e);
+        setMessages((prev) => {
+          const next = [...prev];
+          const idx = next.findIndex((m) => m.id === assistantId);
+          if (idx === -1) return prev;
+          next[idx] = {
+            id: assistantId,
+            role: "assistant",
+            text: errText,
+            error: true,
+          };
+          return next;
+        });
+        setStatus(errText);
+        setStatusError(true);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [conversationId, getToken, orgId, selectedPropertyIds],
+  );
 
   const exportChatMarkdown = useCallback(() => {
     const toExport = exportableMessages(messages);
@@ -515,55 +609,14 @@ export default function AskPage() {
         {messages.length === 0 ? (
           <p className="ask-chat-empty muted">No messages yet. Ask a question below.</p>
         ) : (
-          messages.map((m) => {
-            if (m.role === "user") {
-              return (
-                <div key={m.id} className="ask-msg ask-msg-user">
-                  <div className="ask-msg-label">You</div>
-                  <div className="ask-msg-bubble ask-msg-bubble-user">{m.text}</div>
-                </div>
-              );
-            }
-            const pending = m.pending === true;
-            const sources = m.sources ?? [];
-            return (
-              <div key={m.id} className="ask-msg ask-msg-assistant">
-                <div className="ask-msg-label">Answer</div>
-                {pending ? (
-                  <div className="ask-msg-bubble ask-msg-bubble-assistant ask-msg-pending">
-                    <span className="ask-msg-thinking">Thinking…</span>
-                  </div>
-                ) : (
-                  <>
-                    {m.error ? (
-                      <div
-                        className="ask-msg-bubble ask-msg-bubble-assistant ask-msg-error"
-                      >
-                        {m.text}
-                      </div>
-                    ) : (
-                      <div className="ask-msg-bubble ask-msg-bubble-assistant ask-msg-md">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
-                      </div>
-                    )}
-                    {!m.error && sources.length > 0 ? (
-                      <SourcesBlock
-                        messageId={m.id}
-                        sources={sources}
-                        open={sourcesOpenById[m.id] ?? false}
-                        onToggle={() =>
-                          setSourcesOpenById((prev) => ({
-                            ...prev,
-                            [m.id]: !prev[m.id],
-                          }))
-                        }
-                      />
-                    ) : null}
-                  </>
-                )}
-              </div>
-            );
-          })
+          messages.map((m) => (
+            <AskChatMessage
+              key={m.id}
+              message={m}
+              sourcesOpen={m.role === "assistant" ? (sourcesOpenById[m.id] ?? false) : false}
+              onToggleSources={toggleSourcesForMessage}
+            />
+          ))
         )}
         <div ref={endRef} />
       </div>
@@ -637,28 +690,7 @@ export default function AskPage() {
             </div>
           </>
         ) : null}
-        <label htmlFor="prompt">Your question</label>
-        <textarea
-          id="prompt"
-          placeholder="e.g. What are the main obligations in section 3?"
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(ev) => {
-            if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
-              ev.preventDefault();
-              void submitPrompt();
-            }
-          }}
-          disabled={loading}
-        />
-        <button
-          type="button"
-          className="ask-submit"
-          onClick={() => void submitPrompt()}
-          disabled={loading}
-        >
-          Submit
-        </button>
+        <AskQuestionComposer loading={loading} onSubmit={submitAsk} />
         <p className={statusError ? "error" : ""} aria-live="polite">
           {status}
         </p>
