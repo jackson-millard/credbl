@@ -77,7 +77,7 @@ def aws_region_from_env() -> Optional[str]:
     return region or None
 
 
-_ALLOWED_S3_OBJECT_EXTENSIONS = frozenset({".pdf", ".doc", ".docx"})
+_ALLOWED_S3_OBJECT_EXTENSIONS = frozenset({".pdf", ".doc", ".docx", ".csv"})
 
 
 def build_s3_key(
@@ -106,5 +106,6 @@ def content_type_for_upload_suffix(suffix: str) -> str:
         ".pdf": "application/pdf",
         ".doc": "application/msword",
         ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".csv": "text/csv",
     }
     return mapping.get(ext, "application/octet-stream")

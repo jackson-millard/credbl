@@ -19,10 +19,16 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="Path to a .doc or .docx file for LlamaParse (repeatable). Required for Word integration tests.",
     )
     parser.addoption(
+        "--csv",
+        action="append",
+        default=None,
+        help="Path to a .csv file for LlamaParse (repeatable). Required for CSV integration tests.",
+    )
+    parser.addoption(
         "--markdown-out",
         action="store",
         default=None,
-        help="Directory to write generated .md files (PDF/Word integration tests).",
+        help="Directory to write generated .md files (integration tests: PDF, Word, spreadsheets).",
     )
     parser.addoption(
         "--markdown",
@@ -58,6 +64,16 @@ def word_paths(request: pytest.FixtureRequest) -> list[Path]:
     raw = request.config.getoption("--word")
     if not raw:
         pytest.skip("Pass --word PATH to run Word LlamaParse integration tests (see test_worker_word_to_markdown.py).")
+    return [Path(p).expanduser().resolve() for p in raw]
+
+
+@pytest.fixture
+def csv_paths(request: pytest.FixtureRequest) -> list[Path]:
+    raw = request.config.getoption("--csv")
+    if not raw:
+        pytest.skip(
+            "Pass --csv PATH to run CSV LlamaParse integration tests (see test_worker_csv_to_markdown.py)."
+        )
     return [Path(p).expanduser().resolve() for p in raw]
 
 

@@ -753,7 +753,7 @@ def _citation_display_name_raw(metadata: Dict[str, Any]) -> str:
 
 _CITATION_DISPLAY_SANITIZE_RE = re.compile(r"[\r\n\]]+")
 _HASH_STORAGE_OBJECT_NAME_RE = re.compile(
-    r"^[a-f0-9]{64}\.(?:pdf|doc|docx)$",
+    r"^[a-f0-9]{64}\.(?:pdf|doc|docx|csv)$",
     re.IGNORECASE,
 )
 

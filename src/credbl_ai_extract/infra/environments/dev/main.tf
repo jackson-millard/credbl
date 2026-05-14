@@ -81,5 +81,12 @@ resource "aws_s3_bucket_notification" "pdf_upload_notification" {
     filter_suffix = ".docx"
   }
 
+  queue {
+    queue_arn     = aws_sqs_queue.pdf_queue.arn
+    events        = ["s3:ObjectCreated:*"]
+    filter_prefix = "uploads/"
+    filter_suffix = ".csv"
+  }
+
   depends_on = [aws_sqs_queue_policy.allow_s3_send]
 }

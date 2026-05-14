@@ -111,7 +111,7 @@ export default function UploadPage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!file) {
-      setError("Choose a PDF or Word file (.pdf, .doc, .docx).");
+      setError("Choose a supported file (.pdf, .doc, .docx, .csv).");
       setResult(null);
       return;
     }
@@ -312,7 +312,7 @@ export default function UploadPage() {
           <input
             type="file"
             name="file"
-            accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            accept=".pdf,.doc,.docx,.csv,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/csv"
             required
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />

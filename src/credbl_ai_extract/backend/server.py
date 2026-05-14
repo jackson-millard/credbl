@@ -691,13 +691,13 @@ async def _upload_pdf(
         if not raw_name:
             raise HTTPException(
                 status_code=400,
-                detail="A file name with a .pdf, .doc, or .docx extension is required.",
+                detail="A file name with a .pdf, .doc, .docx, or .csv extension is required.",
             )
         object_ext = Path(raw_name).suffix.lower()
-        if object_ext not in (".pdf", ".doc", ".docx"):
+        if object_ext not in (".pdf", ".doc", ".docx", ".csv"):
             raise HTTPException(
                 status_code=400,
-                detail="Only PDF and Word files are supported (.pdf, .doc, .docx).",
+                detail="Supported types: PDF, Word (.pdf, .doc, .docx), CSV (.csv).",
             )
         upload_content_type = content_type_for_upload_suffix(object_ext)
 

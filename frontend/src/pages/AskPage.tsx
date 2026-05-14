@@ -57,7 +57,7 @@ function sourceBasename(rawPath: string): string {
 }
 
 function isHashStorageObjectFilename(name: string): boolean {
-  return /^[a-f0-9]{64}\.(?:pdf|doc|docx)$/i.test(name.trim());
+  return /^[a-f0-9]{64}\.(?:pdf|doc|docx|csv)$/i.test(name.trim());
 }
 
 function sourceCitationLabel(source: SourceChunk, fallbackIndex: number): string {

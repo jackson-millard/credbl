@@ -1,4 +1,4 @@
-"""S3 documents (PDF, Word) → LlamaParse → Qdrant ingestion (shared by SQS worker and manual reindex CLI)."""
+"""S3 documents (PDF, Word, spreadsheets) → LlamaParse → Qdrant ingestion (shared by SQS worker and manual reindex CLI)."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from credbl_ai_extract.backend.qdrant_vector_store_factory import (
     qdrant_hybrid_enabled,
 )
 from credbl_ai_extract.backend.worker_config import WorkerConfig
+from credbl_ai_extract.backend.workerFunctions.csv_to_markdown import csv_bytes_to_markdown_documents
 from credbl_ai_extract.backend.workerFunctions.markdown_ingester import ingest_markdown_documents_to_qdrant
 from credbl_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_to_markdown_documents
 from credbl_ai_extract.backend.workerFunctions.word_to_markdown import word_bytes_to_markdown_documents
@@ -135,11 +136,11 @@ def _cleanup_partial_vectors(*, config: WorkerConfig, org_id: str, bucket: str, 
 
 
 def _ingest_original_filename(s3_key: str, metadata: Dict[str, str]) -> str:
-    """Filename for Word MIME/extension; prefer S3 user metadata when it matches the object suffix."""
+    """Filename for parse MIME/extension; prefer S3 user metadata when it matches the object suffix."""
     suffix = Path(s3_key).suffix.lower()
     display = (metadata.get("file-name") or "").strip()
     key_base = Path(s3_key).name
-    if suffix in (".pdf", ".doc", ".docx") and display.lower().endswith(suffix):
+    if suffix in (".pdf", ".doc", ".docx", ".csv") and display.lower().endswith(suffix):
         return display
     return key_base
 
@@ -166,8 +167,16 @@ def _bytes_to_markdown_documents(
             result_type=result_type,
             doc_type=doc_type,
         )
+    if suffix == ".csv":
+        return csv_bytes_to_markdown_documents(
+            raw_bytes,
+            original_filename=_ingest_original_filename(s3_key, metadata),
+            result_type=result_type,
+            doc_type=doc_type,
+        )
     raise RuntimeError(
-        f"Unsupported document extension {suffix!r} for key {s3_key!r}; expected .pdf, .doc, or .docx."
+        f"Unsupported document extension {suffix!r} for key {s3_key!r}; "
+        "expected .pdf, .doc, .docx, or .csv."
     )
 
 
@@ -179,7 +188,7 @@ def process_s3_object_for_qdrant(
     bucket: str,
     key: str,
 ) -> None:
-    """Fetch one S3 object (PDF or Word), parse to markdown with LlamaParse, chunk/embed/upsert."""
+    """Fetch one S3 object (PDF, Word, or spreadsheet), parse to markdown with LlamaParse, chunk/embed/upsert."""
     response = s3_client.get_object(Bucket=bucket, Key=key)
     metadata = {k.lower(): v for k, v in (response.get("Metadata") or {}).items()}
     raw_bytes = response["Body"].read()
