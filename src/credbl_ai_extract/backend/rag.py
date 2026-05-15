@@ -5,9 +5,10 @@ Set ``CREDBL_QDRANT_HYBRID=0`` or ``CREDBL_RAG_HYBRID=0`` to opt into legacy den
 Dense-only collections cannot gain sparse vectors in place—use a new collection and reindex when
 switching to hybrid.
 
-Reranking uses LlamaIndex ``SentenceTransformerRerank`` (cross-encoder). Tune
-``CREDBL_RAG_RETRIEVAL_CANDIDATES`` / ``CREDBL_RAG_FINAL_TOP_K`` vs ``CREDBL_RAG_TOP_K``; when
-reranking is on, similarity cutoff is skipped because scores are from the cross-encoder, not cosine.
+Reranking uses LlamaIndex ``SentenceTransformerRerank`` (cross-encoder). ``CREDBL_RAG_TOP_K`` is
+the number of chunks kept for context and API sources. When reranking is on, retrieval uses a
+larger pool (``CREDBL_RAG_RETRIEVAL_CANDIDATES``, or ``max(CREDBL_RAG_TOP_K, 20)``) before trimming
+to ``CREDBL_RAG_TOP_K``; similarity cutoff is skipped because scores come from the cross-encoder.
 
 Conversation uses ``CondensePlusContextChatEngine`` with ``ChatMemoryBuffer`` so follow-ups are
 condensed into standalone retrieval queries before Qdrant search.
@@ -204,7 +205,7 @@ def answer_from_qdrant(
         postprocessors: List[BaseNodePostprocessor] = []
         if _rag_rerank_requested():
             try:
-                top_n = _final_context_top_n()
+                top_n = _context_top_k()
                 model = os.getenv(
                     "CREDBL_RAG_RERANK_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2"
                 ).strip()
@@ -338,15 +339,13 @@ def _rag_rerank_requested() -> bool:
 MAX_HISTORY_TURNS = _env_int("CREDBL_RAG_MAX_HISTORY_TURNS", 16)
 
 
-def _final_context_top_n() -> int:
-    raw = os.getenv("CREDBL_RAG_FINAL_TOP_K", "").strip()
-    if raw:
-        return max(1, int(raw))
-    return _env_int("CREDBL_RAG_MAX_CONTEXT_CHUNKS", _env_int("CREDBL_RAG_TOP_K", 5))
+def _context_top_k() -> int:
+    """Chunks kept for LLM context, citation postprocessor, and API ``sources``."""
+    return max(1, _env_int("CREDBL_RAG_TOP_K", 5))
 
 
 def _retrieval_similarity_top_k() -> int:
-    top_k = _env_int("CREDBL_RAG_TOP_K", 5)
+    top_k = _context_top_k()
     if _rag_rerank_requested():
         candidates_raw = os.getenv("CREDBL_RAG_RETRIEVAL_CANDIDATES", "").strip()
         if candidates_raw:
@@ -580,7 +579,7 @@ def _filter_retrieved_nodes(
 ) -> List[Any]:
     cutoff = float(os.getenv("CREDBL_RAG_SIMILARITY_CUTOFF", "0.65"))
     dedupe = _env_bool("CREDBL_RAG_DEDUPE", default=True)
-    default_max = _env_int("CREDBL_RAG_MAX_CONTEXT_CHUNKS", _env_int("CREDBL_RAG_TOP_K", 5))
+    default_max = _context_top_k()
     max_chunks = max_chunks_override if max_chunks_override is not None else default_max
     seen: set[str] = set()
     filtered: List[Any] = []
@@ -612,7 +611,7 @@ class _CitationContextPostprocessor(BaseNodePostprocessor):
         query_bundle: Optional[QueryBundle] = None,
     ) -> List[NodeWithScore]:
         use_rerank = _rag_rerank_requested()
-        max_override = _final_context_top_n() if use_rerank else None
+        max_override = _context_top_k() if use_rerank else None
         filtered = _filter_retrieved_nodes(
             nodes,
             apply_similarity_cutoff=not use_rerank,
