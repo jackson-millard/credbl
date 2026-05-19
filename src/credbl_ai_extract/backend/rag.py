@@ -627,9 +627,15 @@ class _CitationContextPostprocessor(BaseNodePostprocessor):
             node.metadata = meta
 
             title = metadata.get("section_title")
+            table_title = metadata.get("table_title")
             header_parts = [_citation_tag(metadata, chunk_index=idx)]
             if title:
                 header_parts.append(str(title))
+            if table_title:
+                table_title_str = str(table_title).strip()
+                section_str = str(title).strip() if title else ""
+                if table_title_str and table_title_str != section_str:
+                    header_parts.append(table_title_str)
             for key in (
                 "property_address",
                 "city",

@@ -4,8 +4,7 @@ Requires optional worker dependencies and ``LLAMA_CLOUD_API_KEY``.
 
 Examples::
 
-    PYTHONPATH=src pytest src/credbl_ai_extract/test/test_worker_pdf_to_markdown.py -m integration -s
-
+    PYTHONPATH=src pytest src/credbl_ai_extract/test/test_worker_pdf_to_markdown.py -m integration -s --pdf src/credbl_ai_extract/test/pdfs/OM_1551_Busse_Rd.pdf --markdown-out src/credbl_ai_extract/test/markdowns
     PYTHONPATH=src pytest ... -m integration -s \\
         --pdf /path/to/a.pdf --pdf /path/to/b.pdf \\
         --markdown-out ./scratch/llamaparse_out
