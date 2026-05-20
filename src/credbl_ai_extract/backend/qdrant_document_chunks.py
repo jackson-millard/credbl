@@ -61,6 +61,27 @@ def ensure_ingestion_payload_indexes(client: QdrantClient, collection_name: str)
     _ensure_keyword_payload_index(client, collection_name, "object_id")
     _ensure_keyword_payload_index(client, collection_name, "property_id")
     _ensure_keyword_payload_index(client, collection_name, "property_address")
+    _ensure_keyword_payload_index(client, collection_name, "chunk_id")
+    try:
+        client.create_payload_index(
+            collection_name=collection_name,
+            field_name="is_table",
+            field_schema=qdrant_models.PayloadSchemaType.BOOL,
+        )
+        logger.info(
+            "Created Qdrant payload index on is_table (bool) for collection %s",
+            collection_name,
+        )
+    except UnexpectedResponse as exc:
+        body = exc.content.decode("utf-8", errors="replace").lower()
+        if exc.status_code in (400, 409) and (
+            "already" in body
+            or "duplicate" in body
+            or "exist" in body and "index" in body
+        ):
+            pass
+        else:
+            raise
 
 
 def list_properties_for_org(

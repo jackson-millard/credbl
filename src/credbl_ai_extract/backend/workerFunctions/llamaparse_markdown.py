@@ -37,7 +37,10 @@ DEFAULT_OUTPUT_OPTIONS: OutputOptions = {
     "markdown": {
         "annotate_links": True,
         "tables": {"compact_markdown_tables": True},
-    }
+    },
+    "spatial_text": {
+        "preserve_layout_alignment_across_pages": True,
+    },
 }
 
 DEFAULT_PROCESSING_OPTIONS: ProcessingOptions = {

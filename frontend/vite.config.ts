@@ -4,11 +4,11 @@ import react from "@vitejs/plugin-react";
 // https://vite.dev/config/
 const apiProxy = {
   "/api": {
-    target: "http://credbl-dev-alb-1658574664.us-east-1.elb.amazonaws.com",
+    target: "http://127.0.0.1:8080",
     changeOrigin: true,
   },
   "/upload": {
-    target: "http://credbl-dev-alb-1658574664.us-east-1.elb.amazonaws.com",
+    target: "http://127.0.0.1:8080",
     changeOrigin: true,
   },
 } as const;

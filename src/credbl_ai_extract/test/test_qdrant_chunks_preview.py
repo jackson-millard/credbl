@@ -4,8 +4,8 @@ Does not call LlamaParse, Qdrant, or the embedding API.
 
 Examples::
 
-    PYTHONPATH=src pytest src/credbl_ai_extract/test/test_qdrant_chunks_preview.py -m integration -s \\
-        --markdown /path/to/file.md
+    PYTHONPATH=src pytest src/credbl_ai_extract/test/test_qdrant_chunks_preview.py -m integration -s \
+        --markdown src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md --chunk-preview-out src/credbl_ai_extract/test/chunks/busse_rd.txt
 
     PYTHONPATH=src pytest ... -m integration -s \\
         --markdown /path/to/file.md \\
@@ -18,8 +18,7 @@ import json
 from pathlib import Path
 
 import pytest
-from llama_index.core import Document
-from llama_index.core.schema import TextNode
+from llama_index.core.schema import BaseNode
 
 from credbl_ai_extract.backend.document_types import get_document_type
 from credbl_ai_extract.backend.metadata_ingestion import (
@@ -29,10 +28,36 @@ from credbl_ai_extract.backend.metadata_ingestion import (
 )
 from credbl_ai_extract.test.qdrant_chunk_preview import (
     build_preview_text_nodes_for_markdown_documents,
+    documents_from_markdown_path,
+    documents_from_markdown_text,
 )
 
 
-def _format_qdrant_chunk_preview(markdown_path: Path, nodes: list[TextNode]) -> str:
+def test_documents_from_combined_markdown_splits_pages() -> None:
+    doc_type = get_document_type("offering_memorandum")
+    combined = (
+        "## Document part 1/2\n\n"
+        "Page one body.\n\n"
+        "---\n\n"
+        "## Document part 2/2\n\n"
+        "Page two body."
+    )
+    docs = documents_from_markdown_text(combined, doc_type=doc_type)
+    assert len(docs) == 2
+    assert docs[0].text == "Page one body."
+    assert docs[0].metadata["page_number"] == 1
+    assert docs[1].text == "Page two body."
+    assert docs[1].metadata["page_number"] == 2
+
+
+def test_documents_from_plain_markdown_stays_single() -> None:
+    doc_type = get_document_type("offering_memorandum")
+    docs = documents_from_markdown_text("# Title\n\nBody.", doc_type=doc_type)
+    assert len(docs) == 1
+    assert "Body." in docs[0].text
+
+
+def _format_qdrant_chunk_preview(markdown_path: Path, nodes: list[BaseNode]) -> str:
     parts: list[str] = []
     parts.append(
         f"\n{'=' * 72}\n{markdown_path}\n{len(nodes)} chunk(s)\n{'=' * 72}\n"
@@ -58,8 +83,7 @@ def test_print_qdrant_chunks_from_markdown(
     for markdown_path in markdown_paths:
         if not markdown_path.is_file():
             pytest.fail(f"Markdown file not found: {markdown_path}")
-        text = markdown_path.read_text(encoding="utf-8")
-        documents = [Document(text=text, metadata={"source_file": str(markdown_path)})]
+        documents = documents_from_markdown_path(markdown_path, doc_type=doc_type)
 
         document_metadata = normalized_document_metadata_from_upload(
             UploadMetadataInput(

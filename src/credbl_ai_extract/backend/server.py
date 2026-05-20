@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import io
 import os
+import re
 import uuid
 from pathlib import Path
 from datetime import datetime, timezone
@@ -18,8 +19,8 @@ import logging
 import threading
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
@@ -95,6 +96,34 @@ class AskResponse(BaseModel):
 class PropertyOptionItem(BaseModel):
     property_id: str | None = None
     property_address: str
+
+
+class TableSummaryItem(BaseModel):
+    chunk_id: str
+    property_id: str | None = None
+    property_address: str
+    city: str | None = None
+    zip: str | None = None
+    file_name: str
+    section_title: str | None = None
+
+
+class TablesListResponse(BaseModel):
+    items: list[TableSummaryItem]
+    total: int
+    page: int
+    page_size: int
+
+
+class TableDetailResponse(BaseModel):
+    chunk_id: str
+    property_address: str
+    city: str | None = None
+    zip: str | None = None
+    file_name: str
+    section_title: str | None = None
+    table_html: str
+
 
 class DocumentTypeItem(BaseModel):
     key: str
@@ -247,6 +276,215 @@ async def api_properties(
         for r in rows
         if str(r.get("property_address") or "").strip()
     ]
+
+
+def _normalize_property_ids_query(property_ids: list[str] | None) -> list[str]:
+    return sorted(
+        {
+            p.strip()
+            for p in (property_ids or [])
+            if isinstance(p, str) and p.strip()
+        }
+    )
+
+
+@app.get("/api/tables", response_model=TablesListResponse)
+async def api_tables_list(
+    org_id: Annotated[str, Depends(get_org_id)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=25),
+    property_ids: list[str] | None = Query(None),
+) -> TablesListResponse:
+    try:
+        from credbl_ai_extract.backend.qdrant_document_chunks import qdrant_client_from_env
+        from credbl_ai_extract.backend.table_extract import (
+            ALLOWED_PAGE_SIZES,
+            list_table_summaries_for_org,
+            paginate_summaries,
+        )
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Qdrant dependencies are not installed. Install with: pip install -e '.[worker]'",
+        ) from exc
+
+    if page_size not in ALLOWED_PAGE_SIZES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"page_size must be one of {list(ALLOWED_PAGE_SIZES)}",
+        )
+
+    collection = os.getenv("CREDBL_VECTORDB_COLLECTION", "credbl_doc_chunks").strip()
+    if not collection:
+        raise HTTPException(status_code=503, detail="Missing CREDBL_VECTORDB_COLLECTION.")
+
+    normalized_property_ids = _normalize_property_ids_query(property_ids)
+    filter_ids = normalized_property_ids or None
+
+    def _list_tables() -> TablesListResponse:
+        client = qdrant_client_from_env()
+        summaries = list_table_summaries_for_org(
+            client,
+            collection,
+            org_id=org_id,
+            property_ids=filter_ids,
+        )
+        page_items, total = paginate_summaries(
+            summaries,
+            page=page,
+            page_size=page_size,
+        )
+        return TablesListResponse(
+            items=[
+                TableSummaryItem(
+                    chunk_id=s.chunk_id,
+                    property_id=s.property_id,
+                    property_address=s.property_address,
+                    city=s.city,
+                    zip=s.zip,
+                    file_name=s.file_name,
+                    section_title=s.section_title,
+                )
+                for s in page_items
+            ],
+            total=total,
+            page=page,
+            page_size=page_size,
+        )
+
+    try:
+        result = await asyncio.to_thread(_list_tables)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:  # pragma: no cover
+        logger.exception("api_tables_list failed org=%s", org_id)
+        raise HTTPException(status_code=500, detail="Could not load tables.") from exc
+
+    logger.info(
+        "api_tables_list org=%s user=%s page=%d page_size=%d total=%d property_ids=%d",
+        org_id,
+        user_id,
+        result.page,
+        result.page_size,
+        result.total,
+        len(normalized_property_ids),
+    )
+    return result
+
+
+@app.get("/api/tables/{chunk_id}", response_model=TableDetailResponse)
+async def api_tables_detail(
+    chunk_id: str,
+    org_id: Annotated[str, Depends(get_org_id)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
+) -> TableDetailResponse:
+    try:
+        from credbl_ai_extract.backend.qdrant_document_chunks import qdrant_client_from_env
+        from credbl_ai_extract.backend.table_extract import get_table_detail_for_chunk
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Qdrant dependencies are not installed. Install with: pip install -e '.[worker]'",
+        ) from exc
+
+    collection = os.getenv("CREDBL_VECTORDB_COLLECTION", "credbl_doc_chunks").strip()
+    if not collection:
+        raise HTTPException(status_code=503, detail="Missing CREDBL_VECTORDB_COLLECTION.")
+
+    cid = chunk_id.strip()
+    if not cid:
+        raise HTTPException(status_code=422, detail="chunk_id is required.")
+
+    def _detail() -> TableDetailResponse:
+        client = qdrant_client_from_env()
+        summary, table_html = get_table_detail_for_chunk(
+            client,
+            collection,
+            org_id=org_id,
+            chunk_id=cid,
+        )
+        return TableDetailResponse(
+            chunk_id=summary.chunk_id,
+            property_address=summary.property_address,
+            city=summary.city,
+            zip=summary.zip,
+            file_name=summary.file_name,
+            section_title=summary.section_title,
+            table_html=table_html,
+        )
+
+    try:
+        result = await asyncio.to_thread(_detail)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Table chunk not found.") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:  # pragma: no cover
+        logger.exception("api_tables_detail failed org=%s chunk_id=%s", org_id, cid)
+        raise HTTPException(status_code=500, detail="Could not load table detail.") from exc
+
+    logger.info("api_tables_detail org=%s user=%s chunk_id=%s", org_id, user_id, cid)
+    return result
+
+
+def _export_filename(summary_section: str | None, chunk_id: str) -> str:
+    label = (summary_section or chunk_id).strip()
+    slug = re.sub(r"[^a-zA-Z0-9]+", "-", label).strip("-").lower() or "table"
+    safe_id = re.sub(r"[^a-zA-Z0-9:_-]+", "_", chunk_id)
+    return f"{slug}-{safe_id}.xlsx"
+
+
+@app.get("/api/tables/{chunk_id}/export")
+async def api_tables_export(
+    chunk_id: str,
+    org_id: Annotated[str, Depends(get_org_id)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
+) -> Response:
+    try:
+        from credbl_ai_extract.backend.qdrant_document_chunks import qdrant_client_from_env
+        from credbl_ai_extract.backend.table_extract import get_table_xlsx_for_chunk
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Qdrant dependencies are not installed. Install with: pip install -e '.[worker]'",
+        ) from exc
+
+    collection = os.getenv("CREDBL_VECTORDB_COLLECTION", "credbl_doc_chunks").strip()
+    if not collection:
+        raise HTTPException(status_code=503, detail="Missing CREDBL_VECTORDB_COLLECTION.")
+
+    cid = chunk_id.strip()
+    if not cid:
+        raise HTTPException(status_code=422, detail="chunk_id is required.")
+
+    def _export() -> tuple[bytes, str]:
+        client = qdrant_client_from_env()
+        summary, xlsx_bytes = get_table_xlsx_for_chunk(
+            client,
+            collection,
+            org_id=org_id,
+            chunk_id=cid,
+        )
+        filename = _export_filename(summary.section_title, summary.chunk_id)
+        return xlsx_bytes, filename
+
+    try:
+        xlsx_bytes, filename = await asyncio.to_thread(_export)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Table chunk not found.") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:  # pragma: no cover
+        logger.exception("api_tables_export failed org=%s chunk_id=%s", org_id, cid)
+        raise HTTPException(status_code=500, detail="Could not export table.") from exc
+
+    logger.info("api_tables_export org=%s user=%s chunk_id=%s", org_id, user_id, cid)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.get("/api/uploads", response_model=list[UploadOut])

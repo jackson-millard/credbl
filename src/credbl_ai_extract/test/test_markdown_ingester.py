@@ -14,11 +14,8 @@ from credbl_ai_extract.backend.metadata_ingestion import (
 )
 from credbl_ai_extract.backend.workerFunctions import markdown_ingester
 from credbl_ai_extract.backend.workerFunctions.markdown_ingester import (
-    _extract_heading_candidate,
-    _infer_heading_from_chunk_start,
     _is_header_only_text,
     _merge_orphan_table_prefaces,
-    _resolve_section_metadata,
     markdown_documents_to_nodes,
 )
 
@@ -43,31 +40,8 @@ def _small_doc_type(*, chunk_size: int = 200) -> DocumentType:
     )
 
 
-@pytest.mark.parametrize(
-    ("line", "expected"),
-    [
-        ("# Executive Summary", "Executive Summary"),
-        ("## <u>Investment Highlights</u>", "Investment Highlights"),
-        ("Tenant Summary", "Tenant Summary"),
-        ("RETURNS", "RETURNS"),
-        ("## Document part 3/12", None),
-        ("Some long prose that is not a heading " * 5, None),
-    ],
-)
-def test_extract_heading_candidate(line: str, expected: str | None) -> None:
-    assert _extract_heading_candidate(line) == expected
-
-
-def test_infer_heading_skips_document_part() -> None:
-    text = "## Document part 2/12\n\n# Broker of Record\n\nDetails here."
-    title, sty = _infer_heading_from_chunk_start(text)
-    assert title == "Broker of Record"
-    assert sty == "other"
-
-
-def test_infer_heading_u_under_heading_markdown() -> None:
-    text = "## <u>Executive Summary</u>\n\nBody."
-    assert _infer_heading_from_chunk_start(text) == ("Executive Summary", "executive_summary")
+def _pdf_document(text: str) -> Document:
+    return Document(text=text, metadata={"source_format": "pdf"})
 
 
 def test_is_header_only() -> None:
@@ -76,31 +50,6 @@ def test_is_header_only() -> None:
     assert _is_header_only_text("Tenant Summary", is_table=True) is False
     assert _is_header_only_text("Tenant Summary\n\nExtra line of story.", is_table=False) is False
     assert _is_header_only_text("* Bullet intro", is_table=False) is False
-
-
-def test_resolve_section_pending_then_own_heading() -> None:
-    st, sty, p_t, p_ty, c_t, c_ty = _resolve_section_metadata(
-        "<u>Returns</u>\n\ntable intro",
-        pending_title="Operating Data",
-        pending_type="operating_data",
-        current_title=None,
-        current_type="other",
-    )
-    assert st == "Returns"
-    assert sty == "returns"
-    assert p_t is None
-
-
-def test_resolve_section_carry_forward() -> None:
-    st, sty, *_ = _resolve_section_metadata(
-        "Continuation without a new heading.",
-        pending_title=None,
-        pending_type="other",
-        current_title="Executive Summary",
-        current_type="executive_summary",
-    )
-    assert st == "Executive Summary"
-    assert sty == "executive_summary"
 
 
 @patch.object(markdown_ingester, "_NODE_PARSER")
@@ -191,13 +140,14 @@ def test_markdown_nodes_drop_preface_before_table(mock_parser) -> None:
 
 @patch.object(markdown_ingester, "_NODE_PARSER")
 def test_header_only_skipped_and_applied_to_next(mock_parser) -> None:
+    doc_text = "## Tenant Summary\n\nNext chunk has real body text for retrieval."
     mock_parser.get_nodes_from_documents.return_value = [
-        TextNode(text="Tenant Summary", metadata={}),
+        TextNode(text="## Tenant Summary", metadata={}),
         TextNode(text="Next chunk has real body text for retrieval.", metadata={}),
     ]
     doc_meta = _doc_meta()
     nodes = markdown_documents_to_nodes(
-        [Document(text="ignored")],
+        [_pdf_document(doc_text)],
         doc_type=_small_doc_type(),
         bucket="b",
         key="k.md",
@@ -209,26 +159,27 @@ def test_header_only_skipped_and_applied_to_next(mock_parser) -> None:
     assert len(nodes) == 1
     assert nodes[0].metadata.get("section_title") == "Tenant Summary"
     assert nodes[0].metadata.get("section_type") == "tenant_summary"
+    assert nodes[0].metadata.get("section_hierarchy") == "Tenant Summary"
 
 
 @patch.object(markdown_ingester, "_NODE_PARSER")
 def test_table_uses_split_heading_from_previous_chunk(mock_parser) -> None:
+    prose = "Occupied Tenants: 2\n\n---\n\nDocument part 5/12\n\n## OPERATING STATEMENT\n"
+    table = "<table><tr><th>Income</th><th>Current</th></tr><tr><td>X</td><td>1</td></tr></table>"
+    doc_text = f"{prose}\n\n{table}"
     mock_parser.get_nodes_from_documents.return_value = [
+        TextNode(text=prose, metadata={}),
         TextNode(
-            text="Occupied Tenants: 2\n\n---\n\nDocument part 5/12\n\nOPERATING STATEMENT\n",
-            metadata={},
-        ),
-        TextNode(
-            text="<table><tr><th>Income</th><th>Current</th></tr><tr><td>X</td><td>1</td></tr></table>",
+            text=table,
             metadata={
                 "table_summary": "This table explains values.",
-                "table_df": "<table><tr><th>Income</th><th>Current</th></tr><tr><td>X</td><td>1</td></tr></table>",
+                "table_df": table,
             },
         ),
     ]
     doc_meta = _doc_meta()
     nodes = markdown_documents_to_nodes(
-        [Document(text="ignored")],
+        [_pdf_document(doc_text)],
         doc_type=_small_doc_type(),
         bucket="b",
         key="k.md",
@@ -240,29 +191,33 @@ def test_table_uses_split_heading_from_previous_chunk(mock_parser) -> None:
     assert len(nodes) == 2
     assert nodes[1].metadata.get("is_table") is True
     assert nodes[1].metadata.get("section_title") == "OPERATING STATEMENT"
+    assert "OPERATING STATEMENT" in (nodes[1].metadata.get("section_hierarchy") or "")
 
 
 @patch.object(markdown_ingester, "_NODE_PARSER")
 def test_table_uses_split_pricing_heading_not_summary_label(mock_parser) -> None:
+    prose = (
+        "1 Reimbursement Income notes\n\n---\n\nDocument part 6/12\n\n"
+        "## PRICING & RETURN METRICS\n\nPotbelly Retail Center\n"
+    )
+    table = (
+        "<table><thead><tr><th colspan='2'>Summary</th></tr></thead>"
+        "<tbody><tr><td>A</td><td>B</td></tr></tbody></table>"
+    )
+    doc_text = f"{prose}\n\n{table}"
     mock_parser.get_nodes_from_documents.return_value = [
+        TextNode(text=prose, metadata={}),
         TextNode(
-            text=(
-                "1 Reimbursement Income notes\n\n---\n\nDocument part 6/12\n\n"
-                "PRICING & RETURN METRICS\n\nPotbelly Retail Center\n\nSummary\n"
-            ),
-            metadata={},
-        ),
-        TextNode(
-            text="<table><thead><tr><th colspan='2'>Summary</th></tr></thead><tbody><tr><td>A</td><td>B</td></tr></tbody></table>",
+            text=table,
             metadata={
                 "table_summary": "This table has context.\nwith the following table title:\nSummary,\n",
-                "table_df": "<table><thead><tr><th colspan='2'>Summary</th></tr></thead><tbody><tr><td>A</td><td>B</td></tr></tbody></table>",
+                "table_df": table,
             },
         ),
     ]
     doc_meta = _doc_meta()
     nodes = markdown_documents_to_nodes(
-        [Document(text="ignored")],
+        [_pdf_document(doc_text)],
         doc_type=_small_doc_type(),
         bucket="b",
         key="k.md",
@@ -273,31 +228,34 @@ def test_table_uses_split_pricing_heading_not_summary_label(mock_parser) -> None
     )
     assert len(nodes) == 2
     assert nodes[1].metadata.get("section_title") == "PRICING & RETURN METRICS"
-    assert nodes[1].metadata.get("section_title") != "Summary"
+    assert nodes[1].metadata.get("table_title") is None
 
 
 @patch.object(markdown_ingester, "_NODE_PARSER")
-def test_table_pending_heading_consumed_once(mock_parser) -> None:
+def test_second_table_uses_distinct_th_caption(mock_parser) -> None:
+    table1 = "<table><tr><th>Income</th></tr><tr><td>1</td></tr></table>"
+    table2 = "<table><tr><th>Other Table Header</th></tr><tr><td>1</td></tr></table>"
+    doc_text = f"## OPERATING STATEMENT\n\n{table1}\n\n{table2}"
     mock_parser.get_nodes_from_documents.return_value = [
-        TextNode(text="OPERATING STATEMENT", metadata={}),
+        TextNode(text="## OPERATING STATEMENT", metadata={}),
         TextNode(
-            text="<table><tr><th>Income</th></tr><tr><td>1</td></tr></table>",
+            text=table1,
             metadata={
                 "table_summary": "This table has context.",
-                "table_df": "<table><tr><th>Income</th></tr><tr><td>1</td></tr></table>",
+                "table_df": table1,
             },
         ),
         TextNode(
-            text="<table><tr><th>Other Table Header</th></tr><tr><td>1</td></tr></table>",
+            text=table2,
             metadata={
                 "table_summary": "This table has context.",
-                "table_df": "<table><tr><th>Other Table Header</th></tr><tr><td>1</td></tr></table>",
+                "table_df": table2,
             },
         ),
     ]
     doc_meta = _doc_meta()
     nodes = markdown_documents_to_nodes(
-        [Document(text="ignored")],
+        [_pdf_document(doc_text)],
         doc_type=_small_doc_type(),
         bucket="b",
         key="k.md",
@@ -308,4 +266,6 @@ def test_table_pending_heading_consumed_once(mock_parser) -> None:
     )
     assert len(nodes) == 2
     assert nodes[0].metadata.get("section_title") == "OPERATING STATEMENT"
-    assert nodes[1].metadata.get("section_title") == "Other Table Header"
+    assert nodes[0].metadata.get("table_title") is None
+    assert nodes[1].metadata.get("section_title") == "OPERATING STATEMENT"
+    assert nodes[1].metadata.get("table_title") == "Other Table Header"

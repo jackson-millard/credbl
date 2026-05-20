@@ -60,6 +60,30 @@ function NavIconAsk() {
   );
 }
 
+/** Extract — grid/table. */
+function NavIconExtract() {
+  return (
+    <svg
+      className="app-nav-icon-svg"
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      aria-hidden
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="3" width="18" height="18" rx="1" />
+      <line x1="3" y1="9" x2="21" y2="9" />
+      <line x1="3" y1="15" x2="21" y2="15" />
+      <line x1="9" y1="3" x2="9" y2="21" />
+      <line x1="15" y1="3" x2="15" y2="21" />
+    </svg>
+  );
+}
+
 /** Documents — stacked pages. */
 function NavIconDocuments() {
   return (
@@ -162,6 +186,18 @@ export default function AppLayout() {
               <NavIconAsk />
             </span>
             <span className="app-nav-text">Ask Questions</span>
+          </NavLink>
+          <NavLink
+            to="/extract"
+            className={({ isActive }) =>
+              `app-nav-link${isActive ? " active" : ""}`
+            }
+            title="Extract"
+          >
+            <span className="app-nav-icon" aria-hidden>
+              <NavIconExtract />
+            </span>
+            <span className="app-nav-text">Extract</span>
           </NavLink>
           <NavLink
             to="/documents"

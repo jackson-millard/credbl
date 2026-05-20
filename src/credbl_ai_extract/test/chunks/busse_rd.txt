@@ -1,0 +1,1495 @@
+
+========================================================================
+/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md
+17 chunk(s)
+========================================================================
+--- chunk 0 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 0,
+  "page_number": 1,
+  "content_kind": "document_markdown",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "table_summary": null,
+  "is_table": false,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 0,
+  "chunk_id": "prop_33403765ee4156df:0",
+  "section_type": "other",
+  "section_title": "POTBELLY RETAIL CENTER | 2019 CONSTRUCTION",
+  "section_hierarchy": "POTBELLY RETAIL CENTER | 2019 CONSTRUCTION"
+}
+--- text ---
+POTBELLY RETAIL CENTER | 2019 CONSTRUCTION
+
+ *SIGNALIZED INTERSECTION 1 MILE FROM O'HARE INTERNATIONAL AIRPORT*
+
+ 1551 BUSSE RD, ELK GROVE VILLAGE, IL 60007
+
+--- chunk 1 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 1,
+  "page_number": 2,
+  "content_kind": "document_markdown",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "table_summary": null,
+  "is_table": false,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 1,
+  "chunk_id": "prop_33403765ee4156df:1",
+  "section_type": "other",
+  "section_title": "Exclusively Listed By",
+  "section_hierarchy": "Exclusively Listed By"
+}
+--- text ---
+Exclusively Listed By
+
+**Coult Greenwell**
+Associate
+Downtown Chicago
+Direct: (312) 327-5494
+Coult.Greenwell@marcusmillichap.com
+License: IL 475.207174
+
+**Mitchell Kiven**
+First Vice President Investments
+Downtown Chicago
+Direct: (312) 624-7006
+Mitchell.Kiven@marcusmillichap.com
+License: IL 475.164486
+
+ Broker of Record
+
+**Steven Weinstock**
+Broker of Record
+One Mid-America Plaza Suite 200
+Oakbrook Terrace, IL 60181
+Direct: (630) 570-2200
+steven.weinstock@marcusmillichap.com
+License: IL # 471.011175
+
+--- chunk 2 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 2,
+  "page_number": 3,
+  "content_kind": "document_markdown",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "table_summary": null,
+  "is_table": false,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 2,
+  "chunk_id": "prop_33403765ee4156df:2",
+  "section_type": "other",
+  "section_title": "POTBELLY RETAIL CENTER | 2019 CONSTRUCTION",
+  "section_hierarchy": "POTBELLY RETAIL CENTER | 2019 CONSTRUCTION"
+}
+--- text ---
+POTBELLY RETAIL CENTER | 2019 CONSTRUCTION
+
+ 1551 BUSSE RD, ELK GROVE VILLAGE, IL 60007
+
+ Executive Summary
+
+Marcus & Millichap is pleased to present the opportunity to purchase the fee simple interest in a two-tenant Class A retail center located at 1551 Busse Rd, Elk Grove Village, IL. The asset is well-sited on the hard corner of Busse and Greenleaf Rd, a signalized intersection with traffic counts exceeding 45,000 vehicles per day.
+
+Potbelly Sandwich Shop, a drive-thru location, occupies the majority of the space. They have roughly 3.5 years remaining on a NNN lease, with the landlord responsible for roof/structure only. Skyrio Halal Restaurant occupies the remaining 46% of the space and recently signed a fresh 5YR lease with 3% annual rental escalators.
+
+This is a Class A building constructed in 2019. It features an attractive sandstone façade with flagstone columns. The building services Elk Grove Village’s prolific industrial real estate infrastructure and offers lunchtime options for the daytime population of over 140,000 people. Additionally, 60,000 people live within a 3-mile radius with an average household income of roughly $93,000.
+
+The property has multiple points of ingress and egress onto both Busse and Greenleaf Rd. Busse Rd is the primary north/south artery through Elk Grove Village, and the property is located less than one mile west of O’Hare International Airport. Immediately adjacent to the site you can find well-known retailers such as Starbucks, Portillo’s, McDonald's, Taco Bell and Physicians Immediate Care.
+
+Competitively priced at a 7.38% CAP rate, this is an opportunity to purchase a newly constructed, Class A retail center, at an above-market yield.
+
+ Investment Highlights
+
+* Two-tenant, Class A retail center offered at a compelling yield and going in price per square foot, particularly for a retail center built in 2019
+* Potbelly Sandwich Shop accounts for 53.3% of the space, with their lease expiring at the end of 2028 – this is a drive-thru location
+* Skyrio Halal Restaurant accounts for 46.7% of the space, and recently signed a 5YR NNN lease with 3% annual rental escalators
+* Strategically located at the signalized intersection of Busse and Greenleaf Rd – less than one mile west of O’Hare International Airport
+* Adjacent to a new construction freestanding Starbucks drive-thru
+* Property features a prominent pylon sign on the hard corner – visibility to a combined traffic count of over 45,000 Vehicles Per Day
+* Located in Elk Grove Village – the heart of the thriving O’Hare Industrial Submarket, and strategically positioned at a signalized intersection, on a busy retail corridor
+* The daytime population within a 3-mile radius is over 140,000
+
+--- chunk 3 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 3,
+  "page_number": 4,
+  "content_kind": "document_markdown",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "table_summary": null,
+  "is_table": false,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 3,
+  "chunk_id": "prop_33403765ee4156df:3",
+  "section_type": "tenant_summary",
+  "section_title": "TENANT SUMMARY",
+  "section_hierarchy": "TENANT SUMMARY"
+}
+--- text ---
+TENANT SUMMARY
+
+ Potbelly Retail Center | 2019 Construction
+
+$1,646,000
+
+7.55%
+
+$124,280
+
+ Tenant Summary
+
+--- chunk 4 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 3,
+  "page_number": 4,
+  "content_kind": "document_markdown",
+  "table_df": "<table>\n  <thead>\n    <tr>\n        <th>Tenant</th>\n        <th>Suite</th>\n        <th>Suite Size (SF)</th>\n        <th>% Property Share</th>\n        <th>Lease Start Date</th>\n        <th>Lease End Date</th>\n        <th>Annual Rent PSF</th>\n        <th>Monthly Rent</th>\n        <th>Annual Rent</th>\n        <th>Changes On</th>\n        <th>Changes To</th>\n        <th>Lease Type</th>\n        <th>Expense Reimbursements</th>\n        <th>Renewal Options</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n        <td>Potbelly Sandwich Shop</td>\n        <td>1</td>\n        <td>2,400</td>\n        <td>53.3%</td>\n        <td>11/1/18</td>\n        <td>11/30/28</td>\n        <td>$42.35</td>\n        <td>$8,470</td>\n        <td>$101,640</td>\n        <td>N/A</td>\n        <td>N/A</td>\n        <td>NNN</td>\n        <td>$76,297</td>\n        <td>2-5YR</td>\n    </tr>\n    <tr>\n        <td>MOQA</td>\n        <td>2</td>\n        <td>2,100</td>\n        <td>46.7%</td>\n        <td>6/13/25</td>\n        <td>6/12/30</td>\n        <td>$12.00</td>\n        <td>$2,100</td>\n        <td>$25,200</td>\n        <td>Jun-2026</td>\n        <td>$25,956</td>\n        <td>NNN</td>\n        <td>$69,001</td>\n        <td>2-5YR</td>\n    </tr>\n    <tr>\n        <td>Totals</td>\n        <td> </td>\n        <td>4,500</td>\n        <td> </td>\n        <td> </td>\n        <td> </td>\n        <td>$28.19</td>\n        <td>$10,570</td>\n        <td>$126,840</td>\n        <td> </td>\n        <td> </td>\n        <td> </td>\n        <td>$145,298</td>\n        <td> </td>\n    </tr>\n  </tbody>\n</table>",
+  "table_summary": "This table provides a detailed overview of lease agreements for commercial tenants, including suite details, lease terms, rental figures, and expense reimbursements.,\nwith the following columns:\n- Tenant: Name of the tenant.\n- Suite: Suite number occupied by the tenant.\n- Suite Size (SF): Size of the suite in square feet.\n- % Property Share: Percentage of the property shared by the tenant.\n- Lease Start Date: Date when the lease agreement begins.\n- Lease End Date: Date when the lease agreement ends.\n- Annual Rent PSF: Annual rent per square foot.\n- Monthly Rent: Monthly rent amount.\n- Annual Rent: Annual rent amount.\n- Changes On: Date when rent changes are scheduled, or N/A if no changes.\n- Changes To: New rent amount after changes, or N/A if no changes.\n- Lease Type: Type of lease agreement (e.g., NNN).\n- Expense Reimbursements: Amount of expense reimbursements.\n- Renewal Options: Details on lease renewal options.\n",
+  "col_schema": "Column: Tenant\nType: TEXT\nSummary: Name of the tenant.\n\nColumn: Suite\nType: TEXT\nSummary: Suite number occupied by the tenant.\n\nColumn: Suite Size (SF)\nType: NUMBER\nSummary: Size of the suite in square feet.\n\nColumn: % Property Share\nType: NUMBER\nSummary: Percentage of the property shared by the tenant.\n\nColumn: Lease Start Date\nType: DATE\nSummary: Date when the lease agreement begins.\n\nColumn: Lease End Date\nType: DATE\nSummary: Date when the lease agreement ends.\n\nColumn: Annual Rent PSF\nType: NUMBER\nSummary: Annual rent per square foot.\n\nColumn: Monthly Rent\nType: NUMBER\nSummary: Monthly rent amount.\n\nColumn: Annual Rent\nType: NUMBER\nSummary: Annual rent amount.\n\nColumn: Changes On\nType: TEXT\nSummary: Date when rent changes are scheduled, or N/A if no changes.\n\nColumn: Changes To\nType: TEXT\nSummary: New rent amount after changes, or N/A if no changes.\n\nColumn: Lease Type\nType: TEXT\nSummary: Type of lease agreement (e.g., NNN).\n\nColumn: Expense Reimbursements\nType: NUMBER\nSummary: Amount of expense reimbursements.\n\nColumn: Renewal Options\nType: TEXT\nSummary: Details on lease renewal options.",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "is_table": true,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 4,
+  "chunk_id": "prop_33403765ee4156df:4",
+  "section_type": "tenant_summary",
+  "section_title": "TENANT SUMMARY",
+  "section_hierarchy": "TENANT SUMMARY"
+}
+--- text ---
+This table provides a detailed overview of lease agreements for commercial tenants, including suite details, lease terms, rental figures, and expense reimbursements.,
+with the following columns:
+- Tenant: Name of the tenant.
+- Suite: Suite number occupied by the tenant.
+- Suite Size (SF): Size of the suite in square feet.
+- % Property Share: Percentage of the property shared by the tenant.
+- Lease Start Date: Date when the lease agreement begins.
+- Lease End Date: Date when the lease agreement ends.
+- Annual Rent PSF: Annual rent per square foot.
+- Monthly Rent: Monthly rent amount.
+- Annual Rent: Annual rent amount.
+- Changes On: Date when rent changes are scheduled, or N/A if no changes.
+- Changes To: New rent amount after changes, or N/A if no changes.
+- Lease Type: Type of lease agreement (e.g., NNN).
+- Expense Reimbursements: Amount of expense reimbursements.
+- Renewal Options: Details on lease renewal options.
+
+<table>
+  <thead>
+    <tr>
+        <th>Tenant</th>
+        <th>Suite</th>
+        <th>Suite Size (SF)</th>
+        <th>% Property Share</th>
+        <th>Lease Start Date</th>
+        <th>Lease End Date</th>
+        <th>Annual Rent PSF</th>
+        <th>Monthly Rent</th>
+        <th>Annual Rent</th>
+        <th>Changes On</th>
+        <th>Changes To</th>
+        <th>Lease Type</th>
+        <th>Expense Reimbursements</th>
+        <th>Renewal Options</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+        <td>Potbelly Sandwich Shop</td>
+        <td>1</td>
+        <td>2,400</td>
+        <td>53.3%</td>
+        <td>11/1/18</td>
+        <td>11/30/28</td>
+        <td>$42.35</td>
+        <td>$8,470</td>
+        <td>$101,640</td>
+        <td>N/A</td>
+        <td>N/A</td>
+        <td>NNN</td>
+        <td>$76,297</td>
+        <td>2-5YR</td>
+    </tr>
+    <tr>
+        <td>MOQA</td>
+        <td>2</td>
+        <td>2,100</td>
+        <td>46.7%</td>
+        <td>6/13/25</td>
+        <td>6/12/30</td>
+        <td>$12.00</td>
+        <td>$2,100</td>
+        <td>$25,200</td>
+        <td>Jun-2026</td>
+        <td>$25,956</td>
+        <td>NNN</td>
+        <td>$69,001</td>
+        <td>2-5YR</td>
+    </tr>
+    <tr>
+        <td>Totals</td>
+        <td> </td>
+        <td>4,500</td>
+        <td> </td>
+        <td> </td>
+        <td> </td>
+        <td>$28.19</td>
+        <td>$10,570</td>
+        <td>$126,840</td>
+        <td> </td>
+        <td> </td>
+        <td> </td>
+        <td>$145,298</td>
+        <td> </td>
+    </tr>
+  </tbody>
+</table>
+
+--- chunk 5 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 4,
+  "page_number": 5,
+  "content_kind": "document_markdown",
+  "table_df": "<table>\n  <thead>\n    <tr>\n        <th>Income</th>\n        <th colspan=\"2\">Current</th>\n        <th>Per Square Foot</th>\n        <th colspan=\"2\">Year 2</th>\n        <th>Per Square Foot</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n        <td>Scheduled Base Rental Income</td>\n        <td>126,840</td>\n        <td> </td>\n        <td>28.19</td>\n        <td>127,596</td>\n        <td> </td>\n        <td>28.35</td>\n    </tr>\n    <tr>\n        <td colspan=\"7\">Expense Reimbursement Income (NNN)</td>\n    </tr>\n    <tr>\n        <td>CAM</td>\n        <td>26,533</td>\n        <td> </td>\n        <td>5.90</td>\n        <td>27,329</td>\n        <td> </td>\n        <td>6.07</td>\n    </tr>\n    <tr>\n        <td>Insurance</td>\n        <td>8,016</td>\n        <td> </td>\n        <td>1.78</td>\n        <td>8,256</td>\n        <td> </td>\n        <td>1.83</td>\n    </tr>\n    <tr>\n        <td>Real Estate Taxes</td>\n        <td>108,509</td>\n        <td> </td>\n        <td>24.11</td>\n        <td>108,509</td>\n        <td> </td>\n        <td>24.11</td>\n    </tr>\n    <tr>\n        <td>Management Fees</td>\n        <td>2,240</td>\n        <td> </td>\n        <td>0.50</td>\n        <td>2,307</td>\n        <td> </td>\n        <td>0.51</td>\n    </tr>\n    <tr>\n        <td><strong>Total Reimbursement Revenue\u00b9</strong></td>\n        <td><strong>$145,298</strong></td>\n        <td> </td>\n        <td><strong>$32.29</strong></td>\n        <td><strong>$146,401</strong></td>\n        <td> </td>\n        <td><strong>$32.53</strong></td>\n    </tr>\n    <tr>\n        <td><strong>Effective Gross Revenue</strong></td>\n        <td><strong>$272,138</strong></td>\n        <td> </td>\n        <td><strong>$60.48</strong></td>\n        <td><strong>$273,997</strong></td>\n        <td> </td>\n        <td><strong>$60.89</strong></td>\n    </tr>\n    <tr>\n        <td colspan=\"7\">Operating Expenses</td>\n    </tr>\n    <tr>\n        <td colspan=\"7\">Common Area Maintenance (CAM)</td>\n    </tr>\n    <tr>\n        <td>Cleaning &amp; Maintenance</td>\n        <td>3,243</td>\n        <td> </td>\n        <td>0.72</td>\n        <td>3,340</td>\n        <td> </td>\n        <td>0.74</td>\n    </tr>\n    <tr>\n        <td>Landscaping</td>\n        <td>3,633</td>\n        <td> </td>\n        <td>0.81</td>\n        <td>3,742</td>\n        <td> </td>\n        <td>0.83</td>\n    </tr>\n    <tr>\n        <td>Utilities</td>\n        <td>5,751</td>\n        <td> </td>\n        <td>1.28</td>\n        <td>5,923</td>\n        <td> </td>\n        <td>1.32</td>\n    </tr>\n    <tr>\n        <td>Various Repairs</td>\n        <td>2,442</td>\n        <td> </td>\n        <td>0.54</td>\n        <td>2,515</td>\n        <td> </td>\n        <td>0.56</td>\n    </tr>\n    <tr>\n        <td>Snow Removal</td>\n        <td>6,170</td>\n        <td> </td>\n        <td>1.37</td>\n        <td>6,355</td>\n        <td> </td>\n        <td>1.41</td>\n    </tr>\n    <tr>\n        <td>Life Safety Inspection &amp; Maintenance</td>\n        <td>5,295</td>\n        <td> </td>\n        <td>1.18</td>\n        <td>5,454</td>\n        <td> </td>\n        <td>1.21</td>\n    </tr>\n    <tr>\n        <td>Insurance</td>\n        <td>8,016</td>\n        <td> </td>\n        <td>1.78</td>\n        <td>8,256</td>\n        <td> </td>\n        <td>1.83</td>\n    </tr>\n    <tr>\n        <td>Real Estate Taxes\u00b2</td>\n        <td>108,509</td>\n        <td> </td>\n        <td>24.11</td>\n        <td>108,509</td>\n        <td> </td>\n        <td>24.11</td>\n    </tr>\n    <tr>\n        <td>Management Fee\u00b3</td>\n        <td>4,800</td>\n        <td>1.8%</td>\n        <td>1.07</td>\n        <td>4,944</td>\n        <td>1.8%</td>\n        <td>1.10</td>\n    </tr>\n    <tr>\n        <td><strong>Total Expenses</strong></td>\n        <td><strong>$147,858</strong></td>\n        <td> </td>\n        <td><strong>$32.86</strong></td>\n        <td><strong>$149,038</strong></td>\n        <td> </td>\n        <td><strong>$33.12</strong></td>\n    </tr>\n    <tr>\n        <td><strong>Net Operating Income</strong></td>\n        <td><strong>$124,280</strong></td>\n        <td> </td>\n        <td><strong>$27.62</strong></td>\n        <td><strong>$124,959</strong></td>\n        <td> </td>\n        <td><strong>$27.77</strong></td>\n    </tr>\n    <tr>\n        <td>1</td>\n        <td colspan=\"6\">Reimbursement Income - Both tenants are on NNN leases, with only MOQA reimbursing for Management/Admin fees</td>\n    </tr>\n    <tr>\n        <td>2</td>\n        <td colspan=\"6\">Real Estate Taxes - Taken directly from Cook County Records, this figure is the tax amount paid in 2024</td>\n    </tr>\n    <tr>\n        <td>3</td>\n        <td colspan=\"6\">Management Fee - Assignable contract through SVN, full coverage management services</td>\n    </tr>\n  </tbody>\n</table>",
+  "table_summary": "This table provides a detailed breakdown of a property's income and operating expenses for the current period and projected for Year 2, including total amounts and per-square-foot figures for various financial categories.,\nwith the following columns:\n- Income: Lists various income and expense categories.\n- Current: Financial values for the current period.\n- Per Square Foot: Financial values per square foot for the current period.\n- Year 2: Projected financial values for Year 2.\n- Per Square Foot: Projected financial values per square foot for Year 2.\n",
+  "col_schema": "Column: Income\nType: string\nSummary: Lists various income and expense categories.\n\nColumn: Current\nType: string\nSummary: Financial values for the current period.\n\nColumn: Per Square Foot\nType: string\nSummary: Financial values per square foot for the current period.\n\nColumn: Year 2\nType: string\nSummary: Projected financial values for Year 2.\n\nColumn: Per Square Foot\nType: string\nSummary: Projected financial values per square foot for Year 2.",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "is_table": true,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 5,
+  "chunk_id": "prop_33403765ee4156df:5",
+  "section_type": "operating_data",
+  "section_title": "OPERATING STATEMENT",
+  "section_hierarchy": "OPERATING STATEMENT"
+}
+--- text ---
+This table provides a detailed breakdown of a property's income and operating expenses for the current period and projected for Year 2, including total amounts and per-square-foot figures for various financial categories.,
+with the following columns:
+- Income: Lists various income and expense categories.
+- Current: Financial values for the current period.
+- Per Square Foot: Financial values per square foot for the current period.
+- Year 2: Projected financial values for Year 2.
+- Per Square Foot: Projected financial values per square foot for Year 2.
+
+<table>
+  <thead>
+    <tr>
+        <th>Income</th>
+        <th colspan="2">Current</th>
+        <th>Per Square Foot</th>
+        <th colspan="2">Year 2</th>
+        <th>Per Square Foot</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+        <td>Scheduled Base Rental Income</td>
+        <td>126,840</td>
+        <td> </td>
+        <td>28.19</td>
+        <td>127,596</td>
+        <td> </td>
+        <td>28.35</td>
+    </tr>
+    <tr>
+        <td colspan="7">Expense Reimbursement Income (NNN)</td>
+    </tr>
+    <tr>
+        <td>CAM</td>
+        <td>26,533</td>
+        <td> </td>
+        <td>5.90</td>
+        <td>27,329</td>
+        <td> </td>
+        <td>6.07</td>
+    </tr>
+    <tr>
+        <td>Insurance</td>
+        <td>8,016</td>
+        <td> </td>
+        <td>1.78</td>
+        <td>8,256</td>
+        <td> </td>
+        <td>1.83</td>
+    </tr>
+    <tr>
+        <td>Real Estate Taxes</td>
+        <td>108,509</td>
+        <td> </td>
+        <td>24.11</td>
+        <td>108,509</td>
+        <td> </td>
+        <td>24.11</td>
+    </tr>
+    <tr>
+        <td>Management Fees</td>
+        <td>2,240</td>
+        <td> </td>
+        <td>0.50</td>
+        <td>2,307</td>
+        <td> </td>
+        <td>0.51</td>
+    </tr>
+    <tr>
+        <td><strong>Total Reimbursement Revenue¹</strong></td>
+        <td><strong>$145,298</strong></td>
+        <td> </td>
+        <td><strong>$32.29</strong></td>
+        <td><strong>$146,401</strong></td>
+        <td> </td>
+        <td><strong>$32.53</strong></td>
+    </tr>
+    <tr>
+        <td><strong>Effective Gross Revenue</strong></td>
+        <td><strong>$272,138</strong></td>
+        <td> </td>
+        <td><strong>$60.48</strong></td>
+        <td><strong>$273,997</strong></td>
+        <td> </td>
+        <td><strong>$60.89</strong></td>
+    </tr>
+    <tr>
+        <td colspan="7">Operating Expenses</td>
+    </tr>
+    <tr>
+        <td colspan="7">Common Area Maintenance (CAM)</td>
+    </tr>
+    <tr>
+        <td>Cleaning &amp; Maintenance</td>
+        <td>3,243</td>
+        <td> </td>
+        <td>0.72</td>
+        <td>3,340</td>
+        <td> </td>
+        <td>0.74</td>
+    </tr>
+    <tr>
+        <td>Landscaping</td>
+        <td>3,633</td>
+        <td> </td>
+        <td>0.81</td>
+        <td>3,742</td>
+        <td> </td>
+        <td>0.83</td>
+    </tr>
+    <tr>
+        <td>Utilities</td>
+        <td>5,751</td>
+        <td> </td>
+        <td>1.28</td>
+        <td>5,923</td>
+        <td> </td>
+        <td>1.32</td>
+    </tr>
+    <tr>
+        <td>Various Repairs</td>
+        <td>2,442</td>
+        <td> </td>
+        <td>0.54</td>
+        <td>2,515</td>
+        <td> </td>
+        <td>0.56</td>
+    </tr>
+    <tr>
+        <td>Snow Removal</td>
+        <td>6,170</td>
+        <td> </td>
+        <td>1.37</td>
+        <td>6,355</td>
+        <td> </td>
+        <td>1.41</td>
+    </tr>
+    <tr>
+        <td>Life Safety Inspection &amp; Maintenance</td>
+        <td>5,295</td>
+        <td> </td>
+        <td>1.18</td>
+        <td>5,454</td>
+        <td> </td>
+        <td>1.21</td>
+    </tr>
+    <tr>
+        <td>Insurance</td>
+        <td>8,016</td>
+        <td> </td>
+        <td>1.78</td>
+        <td>8,256</td>
+        <td> </td>
+        <td>1.83</td>
+    </tr>
+    <tr>
+        <td>Real Estate Taxes²</td>
+        <td>108,509</td>
+        <td> </td>
+        <td>24.11</td>
+        <td>108,509</td>
+        <td> </td>
+        <td>24.11</td>
+    </tr>
+    <tr>
+        <td>Management Fee³</td>
+        <td>4,800</td>
+        <td>1.8%</td>
+        <td>1.07</td>
+        <td>4,944</td>
+        <td>1.8%</td>
+        <td>1.10</td>
+    </tr>
+    <tr>
+        <td><strong>Total Expenses</strong></td>
+        <td><strong>$147,858</strong></td>
+        <td> </td>
+        <td><strong>$32.86</strong></td>
+        <td><strong>$149,038</strong></td>
+        <td> </td>
+        <td><strong>$33.12</strong></td>
+    </tr>
+    <tr>
+        <td><strong>Net Operating Income</strong></td>
+        <td><strong>$124,280</strong></td>
+        <td> </td>
+        <td><strong>$27.62</strong></td>
+        <td><strong>$124,959</strong></td>
+        <td> </td>
+        <td><strong>$27.77</strong></td>
+    </tr>
+    <tr>
+        <td>1</td>
+        <td colspan="6">Reimbursement Income - Both tenants are on NNN leases, with only MOQA reimbursing for Management/Admin fees</td>
+    </tr>
+    <tr>
+        <td>2</td>
+        <td colspan="6">Real Estate Taxes - Taken directly from Cook County Records, this figure is the tax amount paid in 2024</td>
+    </tr>
+    <tr>
+        <td>3</td>
+        <td colspan="6">Management Fee - Assignable contract through SVN, full coverage management services</td>
+    </tr>
+  </tbody>
+</table>
+
+--- chunk 6 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 5,
+  "page_number": 6,
+  "content_kind": "document_markdown",
+  "table_df": "<table>\n  <thead>\n    <tr>\n        <th colspan=\"3\">Summary</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n        <td>Price</td>\n        <td>$1,646,000</td>\n        <td></td>\n    </tr>\n    <tr>\n        <td>Down Payment</td>\n        <td>$576,100</td>\n        <td></td>\n    </tr>\n    <tr>\n        <td>Number of Suites</td>\n        <td>2</td>\n        <td></td>\n    </tr>\n    <tr>\n        <td>Price Per SqFt</td>\n        <td>$365.78</td>\n        <td></td>\n    </tr>\n    <tr>\n        <td>Gross Leasable Area (GLA)</td>\n        <td>4,500 SF</td>\n        <td></td>\n    </tr>\n    <tr>\n        <td>Lot Size</td>\n        <td>1.02</td>\n        <td></td>\n    </tr>\n    <tr>\n        <td>Year Built</td>\n        <td>2019</td>\n        <td></td>\n    </tr>\n    <tr>\n        <td>Occupancy</td>\n        <td>100.00%</td>\n        <td></td>\n    </tr>\n    <tr>\n        <th colspan=\"3\">Returns</th>\n    </tr>\n    <tr>\n        <th> </th>\n        <th>Current</th>\n        <th>Year 2</th>\n    </tr>\n    <tr>\n        <td>Cap Rate</td>\n        <td>7.55%</td>\n        <td>7.59%</td>\n    </tr>\n    <tr>\n        <td>Cash-on-Cash</td>\n        <td>6.87%</td>\n        <td>6.99%</td>\n    </tr>\n    <tr>\n        <td>Debt Coverage Ratio</td>\n        <td>1.47</td>\n        <td>1.48</td>\n    </tr>\n    <tr>\n        <th colspan=\"3\">Proposed New Financing</th>\n    </tr>\n    <tr>\n        <td>Loan Amount (65% LTV)</td>\n        <td>$1,069,900</td>\n        <td></td>\n    </tr>\n    <tr>\n        <td>Loan Type</td>\n        <td>New</td>\n        <td></td>\n    </tr>\n    <tr>\n        <td>Interest Rate</td>\n        <td>6.25%</td>\n        <td></td>\n    </tr>\n    <tr>\n        <td>Amortization</td>\n        <td>25 Years</td>\n        <td></td>\n    </tr>\n    <tr>\n        <td>Year Due</td>\n        <td>2030</td>\n        <td></td>\n    </tr>\n  </tbody>\n</table>",
+  "table_summary": "This table provides a detailed financial summary of a property, including key property details like price, area, and year built, along with current and projected financial returns (Cap Rate, Cash-on-Cash, Debt Coverage Ratio), and proposed new financing terms.,\nwith the following columns:\n- Metric: Describes various property details, financial returns, or financing terms.\n- Current Value: The value of the metric for the current period or as a primary value.\n- Year 2 Value: The projected value of certain financial metrics for Year 2.\n",
+  "col_schema": "Column: Metric\nType: TEXT\nSummary: Describes various property details, financial returns, or financing terms.\n\nColumn: Current Value\nType: TEXT\nSummary: The value of the metric for the current period or as a primary value.\n\nColumn: Year 2 Value\nType: TEXT\nSummary: The projected value of certain financial metrics for Year 2.",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "is_table": true,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 6,
+  "chunk_id": "prop_33403765ee4156df:6",
+  "section_type": "other",
+  "section_title": "PRICING & RETURN METRICS",
+  "section_hierarchy": "PRICING & RETURN METRICS"
+}
+--- text ---
+This table provides a detailed financial summary of a property, including key property details like price, area, and year built, along with current and projected financial returns (Cap Rate, Cash-on-Cash, Debt Coverage Ratio), and proposed new financing terms.,
+with the following columns:
+- Metric: Describes various property details, financial returns, or financing terms.
+- Current Value: The value of the metric for the current period or as a primary value.
+- Year 2 Value: The projected value of certain financial metrics for Year 2.
+
+<table>
+  <thead>
+    <tr>
+        <th colspan="3">Summary</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+        <td>Price</td>
+        <td>$1,646,000</td>
+        <td></td>
+    </tr>
+    <tr>
+        <td>Down Payment</td>
+        <td>$576,100</td>
+        <td></td>
+    </tr>
+    <tr>
+        <td>Number of Suites</td>
+        <td>2</td>
+        <td></td>
+    </tr>
+    <tr>
+        <td>Price Per SqFt</td>
+        <td>$365.78</td>
+        <td></td>
+    </tr>
+    <tr>
+        <td>Gross Leasable Area (GLA)</td>
+        <td>4,500 SF</td>
+        <td></td>
+    </tr>
+    <tr>
+        <td>Lot Size</td>
+        <td>1.02</td>
+        <td></td>
+    </tr>
+    <tr>
+        <td>Year Built</td>
+        <td>2019</td>
+        <td></td>
+    </tr>
+    <tr>
+        <td>Occupancy</td>
+        <td>100.00%</td>
+        <td></td>
+    </tr>
+    <tr>
+        <th colspan="3">Returns</th>
+    </tr>
+    <tr>
+        <th> </th>
+        <th>Current</th>
+        <th>Year 2</th>
+    </tr>
+    <tr>
+        <td>Cap Rate</td>
+        <td>7.55%</td>
+        <td>7.59%</td>
+    </tr>
+    <tr>
+        <td>Cash-on-Cash</td>
+        <td>6.87%</td>
+        <td>6.99%</td>
+    </tr>
+    <tr>
+        <td>Debt Coverage Ratio</td>
+        <td>1.47</td>
+        <td>1.48</td>
+    </tr>
+    <tr>
+        <th colspan="3">Proposed New Financing</th>
+    </tr>
+    <tr>
+        <td>Loan Amount (65% LTV)</td>
+        <td>$1,069,900</td>
+        <td></td>
+    </tr>
+    <tr>
+        <td>Loan Type</td>
+        <td>New</td>
+        <td></td>
+    </tr>
+    <tr>
+        <td>Interest Rate</td>
+        <td>6.25%</td>
+        <td></td>
+    </tr>
+    <tr>
+        <td>Amortization</td>
+        <td>25 Years</td>
+        <td></td>
+    </tr>
+    <tr>
+        <td>Year Due</td>
+        <td>2030</td>
+        <td></td>
+    </tr>
+  </tbody>
+</table>
+
+--- chunk 7 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 5,
+  "page_number": 6,
+  "content_kind": "document_markdown",
+  "table_df": "<table>\n  <thead>\n    <tr>\n        <th colspan=\"5\">Income</th>\n    </tr>\n    <tr>\n        <th> </th>\n        <th colspan=\"2\">Current</th>\n        <th colspan=\"2\">Year 2</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n        <td>Scheduled Base Rental Income</td>\n        <td> </td>\n        <td>$126,840</td>\n        <td> </td>\n        <td>$127,596</td>\n    </tr>\n    <tr>\n        <td>Total Reimbursement Income</td>\n        <td>114.6%</td>\n        <td>$145,298</td>\n        <td>114.7%</td>\n        <td>$146,401</td>\n    </tr>\n    <tr>\n        <td>Effective Gross Revenue</td>\n        <td> </td>\n        <td>$272,138</td>\n        <td> </td>\n        <td>$273,997</td>\n    </tr>\n    <tr>\n        <td>Less: Operating Expenses</td>\n        <td>54.3%</td>\n        <td>($147,858)</td>\n        <td>54.4%</td>\n        <td>($149,038)</td>\n    </tr>\n    <tr>\n        <td>Net Operating Income</td>\n        <td> </td>\n        <td>$124,280</td>\n        <td> </td>\n        <td>$124,959</td>\n    </tr>\n    <tr>\n        <td>Debt Service</td>\n        <td> </td>\n        <td>($84,694)</td>\n        <td> </td>\n        <td>($84,694)</td>\n    </tr>\n    <tr>\n        <td>Net Cash Flow After Debt Service</td>\n        <td>6.87%</td>\n        <td>$39,586</td>\n        <td>6.99%</td>\n        <td>$40,265</td>\n    </tr>\n    <tr>\n        <td>Principal Reduction</td>\n        <td> </td>\n        <td>$18,344</td>\n        <td> </td>\n        <td>$19,524</td>\n    </tr>\n    <tr>\n        <td>Total Return</td>\n        <td>10.06%</td>\n        <td>$57,931</td>\n        <td>10.38%</td>\n        <td>$59,790</td>\n    </tr>\n  </tbody>\n</table>",
+  "table_summary": "This table provides a financial breakdown of income, expenses, and cash flow, including metrics such as Net Operating Income and Total Return, for a current period and a projected Year 2.,\nwith the following table title:\nIncome,\nwith the following columns:\n- Financial Metric: Describes the financial line item or metric.\n- Current Percentage: The percentage value for the current period.\n- Current Amount: The dollar amount for the current period.\n- Year 2 Percentage: The percentage value for Year 2.\n- Year 2 Amount: The dollar amount for Year 2.\n",
+  "col_schema": "Column: Financial Metric\nType: TEXT\nSummary: Describes the financial line item or metric.\n\nColumn: Current Percentage\nType: PERCENTAGE\nSummary: The percentage value for the current period.\n\nColumn: Current Amount\nType: CURRENCY\nSummary: The dollar amount for the current period.\n\nColumn: Year 2 Percentage\nType: PERCENTAGE\nSummary: The percentage value for Year 2.\n\nColumn: Year 2 Amount\nType: CURRENCY\nSummary: The dollar amount for Year 2.",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "is_table": true,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 7,
+  "chunk_id": "prop_33403765ee4156df:7",
+  "section_type": "operating_data",
+  "section_title": "Operating Data",
+  "section_hierarchy": "PRICING & RETURN METRICS > Operating Data"
+}
+--- text ---
+This table provides a financial breakdown of income, expenses, and cash flow, including metrics such as Net Operating Income and Total Return, for a current period and a projected Year 2.,
+with the following table title:
+Income,
+with the following columns:
+- Financial Metric: Describes the financial line item or metric.
+- Current Percentage: The percentage value for the current period.
+- Current Amount: The dollar amount for the current period.
+- Year 2 Percentage: The percentage value for Year 2.
+- Year 2 Amount: The dollar amount for Year 2.
+
+<table>
+  <thead>
+    <tr>
+        <th colspan="5">Income</th>
+    </tr>
+    <tr>
+        <th> </th>
+        <th colspan="2">Current</th>
+        <th colspan="2">Year 2</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+        <td>Scheduled Base Rental Income</td>
+        <td> </td>
+        <td>$126,840</td>
+        <td> </td>
+        <td>$127,596</td>
+    </tr>
+    <tr>
+        <td>Total Reimbursement Income</td>
+        <td>114.6%</td>
+        <td>$145,298</td>
+        <td>114.7%</td>
+        <td>$146,401</td>
+    </tr>
+    <tr>
+        <td>Effective Gross Revenue</td>
+        <td> </td>
+        <td>$272,138</td>
+        <td> </td>
+        <td>$273,997</td>
+    </tr>
+    <tr>
+        <td>Less: Operating Expenses</td>
+        <td>54.3%</td>
+        <td>($147,858)</td>
+        <td>54.4%</td>
+        <td>($149,038)</td>
+    </tr>
+    <tr>
+        <td>Net Operating Income</td>
+        <td> </td>
+        <td>$124,280</td>
+        <td> </td>
+        <td>$124,959</td>
+    </tr>
+    <tr>
+        <td>Debt Service</td>
+        <td> </td>
+        <td>($84,694)</td>
+        <td> </td>
+        <td>($84,694)</td>
+    </tr>
+    <tr>
+        <td>Net Cash Flow After Debt Service</td>
+        <td>6.87%</td>
+        <td>$39,586</td>
+        <td>6.99%</td>
+        <td>$40,265</td>
+    </tr>
+    <tr>
+        <td>Principal Reduction</td>
+        <td> </td>
+        <td>$18,344</td>
+        <td> </td>
+        <td>$19,524</td>
+    </tr>
+    <tr>
+        <td>Total Return</td>
+        <td>10.06%</td>
+        <td>$57,931</td>
+        <td>10.38%</td>
+        <td>$59,790</td>
+    </tr>
+  </tbody>
+</table>
+
+--- chunk 8 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 5,
+  "page_number": 6,
+  "content_kind": "document_markdown",
+  "table_df": "<table>\n  <thead>\n    <tr>\n        <th colspan=\"3\">Operating Expenses</th>\n    </tr>\n    <tr>\n        <th> </th>\n        <th>Current</th>\n        <th>Year 2</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n        <td>CAM</td>\n        <td>$26,533</td>\n        <td>$27,329</td>\n    </tr>\n    <tr>\n        <td>Insurance</td>\n        <td>$8,016</td>\n        <td>$8,256</td>\n    </tr>\n    <tr>\n        <td>Real Estate Taxes</td>\n        <td>$108,509</td>\n        <td>$108,509</td>\n    </tr>\n    <tr>\n        <td>Management Fee</td>\n        <td>$4,800</td>\n        <td>$4,944</td>\n    </tr>\n    <tr>\n        <td>Total Expenses</td>\n        <td>$147,858</td>\n        <td>$149,038</td>\n    </tr>\n    <tr>\n        <td>Expenses/SF</td>\n        <td>$32.86</td>\n        <td>$33.12</td>\n    </tr>\n  </tbody>\n</table>",
+  "table_summary": "This table presents a breakdown of operating expenses, including CAM, Insurance, Real Estate Taxes, and Management Fees, for two periods: 'Current' and 'Year 2'. It also provides the total expenses and expenses per square foot for both periods.,\nwith the following table title:\nOperating Expenses,\nwith the following columns:\n- Expense Category: Lists various categories of operating expenses.\n- Current: The amount of each operating expense for the current period.\n- Year 2: The amount of each operating expense for Year 2.\n",
+  "col_schema": "Column: Expense Category\nType: TEXT\nSummary: Lists various categories of operating expenses.\n\nColumn: Current\nType: CURRENCY\nSummary: The amount of each operating expense for the current period.\n\nColumn: Year 2\nType: CURRENCY\nSummary: The amount of each operating expense for Year 2.",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "is_table": true,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 8,
+  "chunk_id": "prop_33403765ee4156df:8",
+  "section_type": "operating_data",
+  "section_title": "Operating Data",
+  "section_hierarchy": "PRICING & RETURN METRICS > Operating Data",
+  "table_title": "Operating Expenses"
+}
+--- text ---
+This table presents a breakdown of operating expenses, including CAM, Insurance, Real Estate Taxes, and Management Fees, for two periods: 'Current' and 'Year 2'. It also provides the total expenses and expenses per square foot for both periods.,
+with the following table title:
+Operating Expenses,
+with the following columns:
+- Expense Category: Lists various categories of operating expenses.
+- Current: The amount of each operating expense for the current period.
+- Year 2: The amount of each operating expense for Year 2.
+
+<table>
+  <thead>
+    <tr>
+        <th colspan="3">Operating Expenses</th>
+    </tr>
+    <tr>
+        <th> </th>
+        <th>Current</th>
+        <th>Year 2</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+        <td>CAM</td>
+        <td>$26,533</td>
+        <td>$27,329</td>
+    </tr>
+    <tr>
+        <td>Insurance</td>
+        <td>$8,016</td>
+        <td>$8,256</td>
+    </tr>
+    <tr>
+        <td>Real Estate Taxes</td>
+        <td>$108,509</td>
+        <td>$108,509</td>
+    </tr>
+    <tr>
+        <td>Management Fee</td>
+        <td>$4,800</td>
+        <td>$4,944</td>
+    </tr>
+    <tr>
+        <td>Total Expenses</td>
+        <td>$147,858</td>
+        <td>$149,038</td>
+    </tr>
+    <tr>
+        <td>Expenses/SF</td>
+        <td>$32.86</td>
+        <td>$33.12</td>
+    </tr>
+  </tbody>
+</table>
+
+--- chunk 9 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 6,
+  "page_number": 7,
+  "content_kind": "document_markdown",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "table_summary": null,
+  "is_table": false,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 9,
+  "chunk_id": "prop_33403765ee4156df:9",
+  "section_type": "other",
+  "section_title": "TENANT OVERVIEW - POTBELLY SANDWICH SHOP",
+  "section_hierarchy": "TENANT OVERVIEW - POTBELLY SANDWICH SHOP"
+}
+--- text ---
+TENANT OVERVIEW - POTBELLY SANDWICH SHOP
+
+ 445 LOCATIONS IN THE UNITED STATES
+
+Potbelly Sandwich Shop was founded in 1977 in Chicago’s Lincoln Park neighborhood as an antique store, where owner Peter Hastings began serving toasted sandwiches to customers. The unique combination quickly gained popularity, leading to the shop’s transformation into a dedicated sandwich restaurant.
+
+In recent years, Potbelly has accelerated its expansion through strategic franchise agreements. In November 2024, the company announced plans to enter Georgia with a 15-unit development agreement in the Atlanta area, marking its first move into the state. The initiative is part of a larger effort that includes commitments for 32 new shops across six states: Arizona, Illinois, Missouri, North Carolina, Texas and Virginia.
+
+Looking ahead, Potbelly plans to reach 2,000 shops over the next decade, with at least 85% of locations operating as franchises. The ambitious expansion underscores the company’s goal of becoming a leading national sandwich chain while maintaining its neighborhood charm and quality offerings.
+
+--- chunk 10 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 6,
+  "page_number": 7,
+  "content_kind": "document_markdown",
+  "table_df": "<table>\n  <thead>\n    <tr>\n        <th colspan=\"2\">LEASE DETAILS</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n        <td>Guarantor</td>\n        <td>Corporate</td>\n    </tr>\n    <tr>\n        <td>Lease Commencement</td>\n        <td>November 1, 2018</td>\n    </tr>\n    <tr>\n        <td>Lease Expiration</td>\n        <td>November 30, 2028</td>\n    </tr>\n    <tr>\n        <td>Monthly Base Rent</td>\n        <td>$8,470</td>\n    </tr>\n    <tr>\n        <td>Annual Base Rent</td>\n        <td>$101,640</td>\n    </tr>\n    <tr>\n        <td>Rent/SF</td>\n        <td>$42.35</td>\n    </tr>\n    <tr>\n        <td>Term Remaining on Lease (Yrs)</td>\n        <td>3.7 Years</td>\n    </tr>\n    <tr>\n        <td>Options</td>\n        <td>2-5YR Options with 10% Increases</td>\n    </tr>\n    <tr>\n        <td>Lease Structure</td>\n        <td>NN</td>\n    </tr>\n    <tr>\n        <td>Tenant Responsibilities</td>\n        <td>CAM, Insurance, Real Estate Taxes</td>\n    </tr>\n    <tr>\n        <td>Landlord Responsibilities</td>\n        <td>Roof/Structure</td>\n    </tr>\n  </tbody>\n</table>",
+  "table_summary": "This table provides a detailed overview of a lease agreement, including financial terms, key dates, responsibilities of the tenant and landlord, and lease options.,\nwith the following table title:\nLEASE DETAILS,\nwith the following columns:\n- Lease Aspect: The specific term or characteristic of the lease.\n- Value: The corresponding value or information for the lease aspect.\n",
+  "col_schema": "Column: Lease Aspect\nType: TEXT\nSummary: The specific term or characteristic of the lease.\n\nColumn: Value\nType: TEXT\nSummary: The corresponding value or information for the lease aspect.",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "is_table": true,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 10,
+  "chunk_id": "prop_33403765ee4156df:10",
+  "section_type": "other",
+  "section_title": "TENANT OVERVIEW - POTBELLY SANDWICH SHOP",
+  "section_hierarchy": "TENANT OVERVIEW - POTBELLY SANDWICH SHOP",
+  "table_title": "LEASE DETAILS"
+}
+--- text ---
+This table provides a detailed overview of a lease agreement, including financial terms, key dates, responsibilities of the tenant and landlord, and lease options.,
+with the following table title:
+LEASE DETAILS,
+with the following columns:
+- Lease Aspect: The specific term or characteristic of the lease.
+- Value: The corresponding value or information for the lease aspect.
+
+<table>
+  <thead>
+    <tr>
+        <th colspan="2">LEASE DETAILS</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+        <td>Guarantor</td>
+        <td>Corporate</td>
+    </tr>
+    <tr>
+        <td>Lease Commencement</td>
+        <td>November 1, 2018</td>
+    </tr>
+    <tr>
+        <td>Lease Expiration</td>
+        <td>November 30, 2028</td>
+    </tr>
+    <tr>
+        <td>Monthly Base Rent</td>
+        <td>$8,470</td>
+    </tr>
+    <tr>
+        <td>Annual Base Rent</td>
+        <td>$101,640</td>
+    </tr>
+    <tr>
+        <td>Rent/SF</td>
+        <td>$42.35</td>
+    </tr>
+    <tr>
+        <td>Term Remaining on Lease (Yrs)</td>
+        <td>3.7 Years</td>
+    </tr>
+    <tr>
+        <td>Options</td>
+        <td>2-5YR Options with 10% Increases</td>
+    </tr>
+    <tr>
+        <td>Lease Structure</td>
+        <td>NN</td>
+    </tr>
+    <tr>
+        <td>Tenant Responsibilities</td>
+        <td>CAM, Insurance, Real Estate Taxes</td>
+    </tr>
+    <tr>
+        <td>Landlord Responsibilities</td>
+        <td>Roof/Structure</td>
+    </tr>
+  </tbody>
+</table>
+
+--- chunk 11 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 7,
+  "page_number": 8,
+  "content_kind": "document_markdown",
+  "table_df": "<table>\n  <thead>\n    <tr>\n        <th colspan=\"2\">Demographics | 3-Mile Radius</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n        <td>2023 Population</td>\n        <td>63,294</td>\n    </tr>\n    <tr>\n        <td>2023 Daytime Population</td>\n        <td>141,076</td>\n    </tr>\n    <tr>\n        <td>2023 Avg. Household Income</td>\n        <td>$92,807</td>\n    </tr>\n  </tbody>\n</table>",
+  "table_summary": "This table provides key demographic data for a 3-mile radius, including the 2023 population, 2023 daytime population, and 2023 average household income.,\nwith the following table title:\nDemographics | 3-Mile Radius,\nwith the following columns:\n- Demographic Indicator: Lists various demographic indicators such as population and average household income.\n- Value: The corresponding value for each demographic indicator, including population figures and monetary income.\n",
+  "col_schema": "Column: Demographic Indicator\nType: TEXT\nSummary: Lists various demographic indicators such as population and average household income.\n\nColumn: Value\nType: TEXT\nSummary: The corresponding value for each demographic indicator, including population figures and monetary income.",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "is_table": true,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 11,
+  "chunk_id": "prop_33403765ee4156df:11",
+  "section_type": "other",
+  "section_title": "Demographics | 3-Mile Radius",
+  "section_hierarchy": "Demographics | 3-Mile Radius"
+}
+--- text ---
+This table provides key demographic data for a 3-mile radius, including the 2023 population, 2023 daytime population, and 2023 average household income.,
+with the following table title:
+Demographics | 3-Mile Radius,
+with the following columns:
+- Demographic Indicator: Lists various demographic indicators such as population and average household income.
+- Value: The corresponding value for each demographic indicator, including population figures and monetary income.
+
+<table>
+  <thead>
+    <tr>
+        <th colspan="2">Demographics | 3-Mile Radius</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+        <td>2023 Population</td>
+        <td>63,294</td>
+    </tr>
+    <tr>
+        <td>2023 Daytime Population</td>
+        <td>141,076</td>
+    </tr>
+    <tr>
+        <td>2023 Avg. Household Income</td>
+        <td>$92,807</td>
+    </tr>
+  </tbody>
+</table>
+
+--- chunk 12 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 8,
+  "page_number": 9,
+  "content_kind": "document_markdown",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "table_summary": null,
+  "is_table": false,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 12,
+  "chunk_id": "prop_33403765ee4156df:12",
+  "section_type": "other",
+  "section_title": "LOCATION OVERVIEW - ELK GROVE VILLAGE, ILLINOIS",
+  "section_hierarchy": "LOCATION OVERVIEW - ELK GROVE VILLAGE, ILLINOIS"
+}
+--- text ---
+LOCATION OVERVIEW - ELK GROVE VILLAGE, ILLINOIS
+
+Elk Grove Village, Illinois, is a thriving suburb of Chicago, named after the native elk that once roamed its forests and grasslands. Settled in 1834 by New England farmers, the village remained a rural community until World War II, when Douglas Aircraft built a military transport manufacturing plant in nearby Orchard Place. After the war, the facility was sold to the City of Chicago and became O’Hare International Airport, now one of the busiest airports in the world. The airport’s development spurred Elk Grove Village’s transformation into a modern, strategically planned community.
+
+Today, Elk Grove Village spans nearly 7,000 acres and is home to approximately 33,000 residents. It is known for its excellent schools, parks, and community services, along with a strong local economy and a low crime rate. The village also boasts one of the lowest property tax rates in the Northwest suburbs, thanks to its thriving business sector. Its strategic location—only about 20 miles from downtown Chicago and adjacent to O’Hare—makes it a prime destination for both residents and corporations seeking efficient logistics and access to national and international markets.
+
+Elk Grove Village is home to one of the largest business parks in the Midwest, housing over 5,600 companies and employing around 100,000 people. The six-square-mile Elk Grove Village Business Park is a major economic hub, featuring industrial, corporate, and high-tech facilities. Despite being largely built out, the village continues to evolve, focusing on redevelopment and modernization to maintain its status as a premier location for businesses and residents alike. With a strong sense of community, a robust economy, and a commitment to innovation, Elk Grove Village truly lives up to its motto as an “Exceptional Community.”
+
+ ELK GROVE VILLAGE - IN THE NEWS
+
+* This past March, Stack Instructure, a Denver-based developer, announced its plan to build a 36-megawatt data center in Elk Grove Village. The new project will be a twp-story, 263,000-square-foot facility just west of O’Hare Airport.
+
+* In October 2024, Elk Grove Village trustees approved constructing a gateway sign and fountain at the northwest corner of Oakton Street and Busse Road, in front of the Prime Data Center, at an estimated cost of $1 million. The design features a backlit white sign framed in black metal with black lettering, consistent with other village gateway signs proclaiming “Elk Grove Village, The Exceptional Community.”
+
+* A mixed-use residential and retail area, known as “The Vue”, began construction in October 2024. The site is located at the southeast corner of Arlington Heights Road and Higgins Road. The project also includes a pedestrian bridge to Busse Woods.
+
+* In May 2024, Elk Grove Village announced its collaboration with CenterCal Properties to develop a modern, urban district featuring residential units, lodging, and shopping spaces. The $170 million initiative aims to create a midtown-like corridor near Elk Grove Boulevard.
+
+--- chunk 13 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 9,
+  "page_number": 10,
+  "content_kind": "document_markdown",
+  "table_df": "<table>\n  <thead>\n    <tr>\n        <th colspan=\"4\">POPULATION</th>\n    </tr>\n    <tr>\n        <th> </th>\n        <th>1 MILE</th>\n        <th>3 MILES</th>\n        <th>5 MILES</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n        <td>2028 Projection</td>\n        <td>495</td>\n        <td>63,449</td>\n        <td>219,041</td>\n    </tr>\n    <tr>\n        <td>2023 Estimate</td>\n        <td>491</td>\n        <td>63,294</td>\n        <td>219,097</td>\n    </tr>\n    <tr>\n        <td>2023 Daytime Population</td>\n        <td>7,685</td>\n        <td>141,076</td>\n        <td>347,601</td>\n    </tr>\n    <tr>\n        <td>2020 Census</td>\n        <td>467</td>\n        <td>63,831</td>\n        <td>221,884</td>\n    </tr>\n    <tr>\n        <td>2010 Census</td>\n        <td>498</td>\n        <td>62,457</td>\n        <td>216,251</td>\n    </tr>\n    <tr>\n        <td colspan=\"4\">HOUSEHOLDS</td>\n    </tr>\n    <tr>\n        <td>2028 Projection</td>\n        <td>171</td>\n        <td>24,644</td>\n        <td>86,488</td>\n    </tr>\n    <tr>\n        <td>2023 Estimate</td>\n        <td>169</td>\n        <td>24,577</td>\n        <td>86,445</td>\n    </tr>\n    <tr>\n        <td>2023 Average Household Size</td>\n        <td>3.0</td>\n        <td>2.6</td>\n        <td>2.5</td>\n    </tr>\n    <tr>\n        <td>2020 Census</td>\n        <td>169</td>\n        <td>24,590</td>\n        <td>86,569</td>\n    </tr>\n    <tr>\n        <td>2010 Census</td>\n        <td>162</td>\n        <td>23,480</td>\n        <td>83,350</td>\n    </tr>\n    <tr>\n        <td colspan=\"4\">HOUSING (OCCUPIED UNITS)</td>\n    </tr>\n    <tr>\n        <td>2028 Projection</td>\n        <td>174</td>\n        <td>25,905</td>\n        <td>90,703</td>\n    </tr>\n    <tr>\n        <td>2023 Estimate</td>\n        <td>173</td>\n        <td>25,894</td>\n        <td>90,808</td>\n    </tr>\n  </tbody>\n</table>",
+  "table_summary": "This table provides demographic data including population, households, and housing units for various years (projections, estimates, and census data) across 1-mile, 3-mile, and 5-mile radii.,\nwith the following table title:\nPOPULATION,\nwith the following columns:\n- Metric: Describes the type of data and year, such as '2028 Projection', '2023 Estimate', '2023 Daytime Population', '2020 Census', '2010 Census', and '2023 Average Household Size'.\n- 1 MILE: Contains population, household, and housing unit data for a 1-mile radius.\n- 3 MILES: Contains population, household, and housing unit data for a 3-mile radius.\n- 5 MILES: Contains population, household, and housing unit data for a 5-mile radius.\n",
+  "col_schema": "Column: Metric\nType: string\nSummary: Describes the type of data and year, such as '2028 Projection', '2023 Estimate', '2023 Daytime Population', '2020 Census', '2010 Census', and '2023 Average Household Size'.\n\nColumn: 1 MILE\nType: number\nSummary: Contains population, household, and housing unit data for a 1-mile radius.\n\nColumn: 3 MILES\nType: number\nSummary: Contains population, household, and housing unit data for a 3-mile radius.\n\nColumn: 5 MILES\nType: number\nSummary: Contains population, household, and housing unit data for a 5-mile radius.",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "is_table": true,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 13,
+  "chunk_id": "prop_33403765ee4156df:13",
+  "section_type": "other",
+  "section_title": "DEMOGRAPHICS - ELK GROVE VILLAGE, ILLINOIS",
+  "section_hierarchy": "DEMOGRAPHICS - ELK GROVE VILLAGE, ILLINOIS",
+  "table_title": "POPULATION"
+}
+--- text ---
+This table provides demographic data including population, households, and housing units for various years (projections, estimates, and census data) across 1-mile, 3-mile, and 5-mile radii.,
+with the following table title:
+POPULATION,
+with the following columns:
+- Metric: Describes the type of data and year, such as '2028 Projection', '2023 Estimate', '2023 Daytime Population', '2020 Census', '2010 Census', and '2023 Average Household Size'.
+- 1 MILE: Contains population, household, and housing unit data for a 1-mile radius.
+- 3 MILES: Contains population, household, and housing unit data for a 3-mile radius.
+- 5 MILES: Contains population, household, and housing unit data for a 5-mile radius.
+
+<table>
+  <thead>
+    <tr>
+        <th colspan="4">POPULATION</th>
+    </tr>
+    <tr>
+        <th> </th>
+        <th>1 MILE</th>
+        <th>3 MILES</th>
+        <th>5 MILES</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+        <td>2028 Projection</td>
+        <td>495</td>
+        <td>63,449</td>
+        <td>219,041</td>
+    </tr>
+    <tr>
+        <td>2023 Estimate</td>
+        <td>491</td>
+        <td>63,294</td>
+        <td>219,097</td>
+    </tr>
+    <tr>
+        <td>2023 Daytime Population</td>
+        <td>7,685</td>
+        <td>141,076</td>
+        <td>347,601</td>
+    </tr>
+    <tr>
+        <td>2020 Census</td>
+        <td>467</td>
+        <td>63,831</td>
+        <td>221,884</td>
+    </tr>
+    <tr>
+        <td>2010 Census</td>
+        <td>498</td>
+        <td>62,457</td>
+        <td>216,251</td>
+    </tr>
+    <tr>
+        <td colspan="4">HOUSEHOLDS</td>
+    </tr>
+    <tr>
+        <td>2028 Projection</td>
+        <td>171</td>
+        <td>24,644</td>
+        <td>86,488</td>
+    </tr>
+    <tr>
+        <td>2023 Estimate</td>
+        <td>169</td>
+        <td>24,577</td>
+        <td>86,445</td>
+    </tr>
+    <tr>
+        <td>2023 Average Household Size</td>
+        <td>3.0</td>
+        <td>2.6</td>
+        <td>2.5</td>
+    </tr>
+    <tr>
+        <td>2020 Census</td>
+        <td>169</td>
+        <td>24,590</td>
+        <td>86,569</td>
+    </tr>
+    <tr>
+        <td>2010 Census</td>
+        <td>162</td>
+        <td>23,480</td>
+        <td>83,350</td>
+    </tr>
+    <tr>
+        <td colspan="4">HOUSING (OCCUPIED UNITS)</td>
+    </tr>
+    <tr>
+        <td>2028 Projection</td>
+        <td>174</td>
+        <td>25,905</td>
+        <td>90,703</td>
+    </tr>
+    <tr>
+        <td>2023 Estimate</td>
+        <td>173</td>
+        <td>25,894</td>
+        <td>90,808</td>
+    </tr>
+  </tbody>
+</table>
+
+--- chunk 14 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 9,
+  "page_number": 10,
+  "content_kind": "document_markdown",
+  "table_df": "<table>\n  <thead>\n    <tr>\n        <th colspan=\"4\">HOUSEHOLD INCOME</th>\n    </tr>\n    <tr>\n        <th> </th>\n        <th>1 MILE</th>\n        <th>3 MILES</th>\n        <th>5 MILES</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n        <td>Average</td>\n        <td>$86,210</td>\n        <td>$92,807</td>\n        <td>$108,012</td>\n    </tr>\n    <tr>\n        <td>Median</td>\n        <td>$64,895</td>\n        <td>$69,984</td>\n        <td>$78,890</td>\n    </tr>\n    <tr>\n        <td>Per Capita</td>\n        <td>$29,689</td>\n        <td>$36,045</td>\n        <td>$42,710</td>\n    </tr>\n    <tr>\n        <td colspan=\"4\">EDUCATIONAL ATTAINMENT</td>\n    </tr>\n    <tr>\n        <td>High School Graduate (12)</td>\n        <td>32.3%</td>\n        <td>28.0%</td>\n        <td>25.7%</td>\n    </tr>\n    <tr>\n        <td>Some College (13-15)</td>\n        <td>15.5%</td>\n        <td>18.0%</td>\n        <td>18.4%</td>\n    </tr>\n    <tr>\n        <td>Associate Degree Only</td>\n        <td>8.2%</td>\n        <td>7.9%</td>\n        <td>7.9%</td>\n    </tr>\n    <tr>\n        <td>Bachelor's Degree Only</td>\n        <td>13.9%</td>\n        <td>21.3%</td>\n        <td>23.6%</td>\n    </tr>\n    <tr>\n        <td>Graduate Degree</td>\n        <td>4.2%</td>\n        <td>9.5%</td>\n        <td>12.6%</td>\n    </tr>\n  </tbody>\n</table>",
+  "table_summary": "This table presents demographic data, including household income statistics (average, median, per capita) and educational attainment percentages, for areas within 1, 3, and 5 miles.,\nwith the following columns:\n- Metric: The specific demographic metric being measured, such as average income or educational attainment level.\n- 1 MILE: The value for the specified metric within a 1-mile radius.\n- 3 MILES: The value for the specified metric within a 3-mile radius.\n- 5 MILES: The value for the specified metric within a 5-mile radius.\n",
+  "col_schema": "Column: Metric\nType: TEXT\nSummary: The specific demographic metric being measured, such as average income or educational attainment level.\n\nColumn: 1 MILE\nType: NUMBER\nSummary: The value for the specified metric within a 1-mile radius.\n\nColumn: 3 MILES\nType: NUMBER\nSummary: The value for the specified metric within a 3-mile radius.\n\nColumn: 5 MILES\nType: NUMBER\nSummary: The value for the specified metric within a 5-mile radius.",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "is_table": true,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 14,
+  "chunk_id": "prop_33403765ee4156df:14",
+  "section_type": "other",
+  "section_title": "DEMOGRAPHICS - ELK GROVE VILLAGE, ILLINOIS",
+  "section_hierarchy": "DEMOGRAPHICS - ELK GROVE VILLAGE, ILLINOIS",
+  "table_title": "HOUSEHOLD INCOME"
+}
+--- text ---
+This table presents demographic data, including household income statistics (average, median, per capita) and educational attainment percentages, for areas within 1, 3, and 5 miles.,
+with the following columns:
+- Metric: The specific demographic metric being measured, such as average income or educational attainment level.
+- 1 MILE: The value for the specified metric within a 1-mile radius.
+- 3 MILES: The value for the specified metric within a 3-mile radius.
+- 5 MILES: The value for the specified metric within a 5-mile radius.
+
+<table>
+  <thead>
+    <tr>
+        <th colspan="4">HOUSEHOLD INCOME</th>
+    </tr>
+    <tr>
+        <th> </th>
+        <th>1 MILE</th>
+        <th>3 MILES</th>
+        <th>5 MILES</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+        <td>Average</td>
+        <td>$86,210</td>
+        <td>$92,807</td>
+        <td>$108,012</td>
+    </tr>
+    <tr>
+        <td>Median</td>
+        <td>$64,895</td>
+        <td>$69,984</td>
+        <td>$78,890</td>
+    </tr>
+    <tr>
+        <td>Per Capita</td>
+        <td>$29,689</td>
+        <td>$36,045</td>
+        <td>$42,710</td>
+    </tr>
+    <tr>
+        <td colspan="4">EDUCATIONAL ATTAINMENT</td>
+    </tr>
+    <tr>
+        <td>High School Graduate (12)</td>
+        <td>32.3%</td>
+        <td>28.0%</td>
+        <td>25.7%</td>
+    </tr>
+    <tr>
+        <td>Some College (13-15)</td>
+        <td>15.5%</td>
+        <td>18.0%</td>
+        <td>18.4%</td>
+    </tr>
+    <tr>
+        <td>Associate Degree Only</td>
+        <td>8.2%</td>
+        <td>7.9%</td>
+        <td>7.9%</td>
+    </tr>
+    <tr>
+        <td>Bachelor's Degree Only</td>
+        <td>13.9%</td>
+        <td>21.3%</td>
+        <td>23.6%</td>
+    </tr>
+    <tr>
+        <td>Graduate Degree</td>
+        <td>4.2%</td>
+        <td>9.5%</td>
+        <td>12.6%</td>
+    </tr>
+  </tbody>
+</table>
+
+--- chunk 15 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 10,
+  "page_number": 11,
+  "content_kind": "document_markdown",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "table_summary": null,
+  "is_table": false,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 15,
+  "chunk_id": "prop_33403765ee4156df:15",
+  "section_type": "other",
+  "section_title": "NON-ENDORSEMENT AND DISCLAIMER NOTICE",
+  "section_hierarchy": "NON-ENDORSEMENT AND DISCLAIMER NOTICE"
+}
+--- text ---
+NON-ENDORSEMENT AND DISCLAIMER NOTICE
+
+ CONFIDENTIALITY & DISCLAIMER
+
+The information contained in the following Marketing Brochure is proprietary and strictly confidential. It is intended to be reviewed only by the party receiving it from Marcus & Millichap and should not be made available to any other person or entity without the written consent of Marcus & Millichap. This Marketing Brochure has been prepared to provide summary, unverified information to prospective purchasers, and to establish only a preliminary level of interest in the subject property. The information contained herein is not a substitute for a thorough due diligence investigation. Marcus & Millichap has not made any investigation, and makes no warranty or representation, with respect to the income or expenses for the subject property, the future projected financial performance of the property, the size and square footage of the property, and improvements, the presence or absence of contaminating substances, PCB’s or asbestos, the compliance with State and Federal regulations, the physical condition of the improvements thereon, or the financial condition or business prospects of any tenant, or any tenant’s plans or intentions to continue its occupancy of the subject property. The information contained in this Marketing Brochure has been obtained from sources we believe to be reliable; however, Marcus & Millichap has not verified, and will not verify, any of the information contained herein, nor has Marcus & Millichap conducted any investigation regarding these matters and makes no warranty or representation whatsoever regarding the accuracy or completeness of the information provided. All potential buyers must take appropriate measures to verify all of the information set forth herein.
+
+ NON-ENDORSEMENT NOTICE
+
+Marcus & Millichap is not affiliated with, sponsored by, or endorsed by any commercial tenant or lessee identified in this marketing package. The presence of any corporation’s logo or name is not intended to indicate or imply affiliation with, or sponsorship or endorsement by, said corporation of Marcus & Millichap, its affiliates or subsidiaries, or any agent, product, service, or commercial listing of Marcus & Millichap, and is solely included for the purpose of providing tenant lessee information about this listing to prospective customers. ALL PROPERTY SHOWINGS ARE BY APPOINTMENT ONLY. PLEASE CONSULT YOUR MARCUS & MILLICHAP AGENT FOR MORE DETAILS.
+
+This information has been secured from sources we believe to be reliable, but we make no representations or warranties, express or implied, as to the accuracy of the information. References to square footage or age are approximate. Buyer must verify the information and bears all risk for any inaccuracies. Marcus & Millichap is a service mark of Marcus & Millichap Real Estate Investment Services, Inc. © 2025 Marcus & Millichap. All rights reserved.
+
+--- chunk 16 ---
+{
+  "source_file": "/Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "document_type": "offering_memorandum",
+  "source_format": "pdf",
+  "page_or_doc_index": 11,
+  "page_number": 12,
+  "content_kind": "document_markdown",
+  "org_id": "preview-org",
+  "bucket": "local-debug",
+  "key": "OM_1551_Busse_Rd.md",
+  "object_id": "file:///Users/jacksonmillard/Repos/credible/src/credbl_ai_extract/test/markdowns/OM_1551_Busse_Rd.md",
+  "property_id": "prop_33403765ee4156df",
+  "property_address": "debug preview om1551busserd",
+  "city": null,
+  "state": null,
+  "zip": null,
+  "market": null,
+  "submarket": null,
+  "owner": null,
+  "upload_file_name": null,
+  "table_summary": null,
+  "is_table": false,
+  "chunk_ingested_at": "2026-05-19T23:33:20.921432+00:00",
+  "chunk_index": 16,
+  "chunk_id": "prop_33403765ee4156df:16",
+  "section_type": "other",
+  "section_title": "POTBELLY RETAIL CENTER | 2019 CONSTRUCTION",
+  "section_hierarchy": "POTBELLY RETAIL CENTER | 2019 CONSTRUCTION"
+}
+--- text ---
+POTBELLY RETAIL CENTER | 2019 CONSTRUCTION
+
+ BROKER OF RECORD
+
+**Coult Greenwell**
+Associate
+Office: Chicago Downtown
+**Direct:** (312) 327-5494
+**License:** IL #475.207174
+
+**Mitchell Kiven**
+First Vice President Investments
+Office: Chicago Downtown
+**Direct:** (312) 624-7006
+**License:** IL #475.164486
+
+**Steven Weinstock**
+Broker of Record
+Office: Chicago Oakbrook
+**Direct:** (630) 570-2200
+**License:** IL # 471.011175
+

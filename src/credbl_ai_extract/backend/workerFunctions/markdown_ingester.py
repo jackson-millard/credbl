@@ -16,19 +16,21 @@ from credbl_ai_extract.backend.metadata_ingestion import NormalizedDocumentMetad
 
 from credbl_ai_extract.backend.gemini_retry import call_with_gemini_retry
 from credbl_ai_extract.backend.utils import build_chat_llm
+from credbl_ai_extract.backend.workerFunctions.markdown_sections import (
+    SectionContext,
+    build_section_spans,
+    extract_heading_candidate,
+    node_start_offset,
+    prepare_page_markdown,
+    section_context_at_offset,
+    table_caption_for_metadata,
+)
 
 logger = logging.getLogger(__name__)
 
 # Image / layout commentary from the PDF pipeline; not useful for retrieval vs body text.
 _DOCUMENT_ANALYSIS_RE = re.compile(
     r"<document_analysis>\s*[\s\S]*?</document_analysis>\s*",
-    re.IGNORECASE,
-)
-
-_U_HEADING_RE = re.compile(r"^\s*<u>([^<]+)</u>\s*$", re.IGNORECASE)
-_SIMPLE_HTML_RE = re.compile(r"</?u>", re.IGNORECASE)
-_DOCUMENT_PART_LINE_RE = re.compile(
-    r"^#*\s*document part \d+/\d+\s*$",
     re.IGNORECASE,
 )
 _TABLE_TITLE_FROM_SUMMARY_RE = re.compile(
@@ -41,117 +43,6 @@ _NODE_PARSER = MarkdownElementNodeParser(
     num_workers=8,
     llm=build_chat_llm(),
 )
-
-# Normalized OM-style section labels → stable section_type for metadata / RAG.
-_SECTION_TYPE_BY_NORMALIZED_KEY: dict[str, str] = {
-    "executive summary": "executive_summary",
-    "investment highlights": "investment_highlights",
-    "tenant summary": "tenant_summary",
-    "operating data": "operating_data",
-    "returns": "returns",
-    "property overview": "property_overview",
-    "site overview": "site_overview",
-    "demographics": "demographics",
-    "location overview": "location_overview",
-    "sale comparables": "sale_comparables",
-    "lease comparables": "lease_comparables",
-    "rent roll": "rent_roll",
-    "financial summary": "financial_summary",
-    "income": "income_statement",
-    "expenses": "expenses",
-    "capitalization": "capitalization",
-    "financing": "financing",
-}
-
-
-def _normalize_section_key(title: str) -> str:
-    t = title.strip().lower()
-    t = re.sub(r"[^\w\s]", " ", t)
-    return re.sub(r"\s+", " ", t).strip()
-
-
-def _section_type_for_title(title: str) -> str:
-    key = _normalize_section_key(title)
-    return _SECTION_TYPE_BY_NORMALIZED_KEY.get(key, "other")
-
-
-def _strip_outer_u_html(line: str) -> str:
-    m = _U_HEADING_RE.match(line.strip())
-    if m:
-        return m.group(1).strip()
-    return _SIMPLE_HTML_RE.sub("", line).strip()
-
-
-def _extract_heading_candidate(first_line: str) -> str | None:
-    """Best-effort heading from the first line of a chunk (markdown, <u>, short titles)."""
-    raw = first_line.strip()
-    if not raw:
-        return None
-    if raw.startswith("#"):
-        raw = raw.lstrip("#").strip()
-        if not raw:
-            return None
-    raw = _strip_outer_u_html(raw)
-    if not raw:
-        return None
-    if _DOCUMENT_PART_LINE_RE.match(raw):
-        return None
-    if len(raw) > 120:
-        return None
-    # Short ALL CAPS line (allow digits / common punctuation)
-    letters = [c for c in raw if c.isalpha()]
-    if letters and all(c.isupper() for c in letters) and len(raw.split()) <= 12:
-        return raw.strip()[:300]
-    # Short title-case / single-line brochure heading
-    words = raw.split()
-    if len(words) <= 10 and len(raw) <= 100:
-        if not any(w.startswith(("-", "*", "•")) for w in words):
-            if raw.endswith("."):
-                return None
-            return raw.strip()[:300]
-    return None
-
-
-def _chunk_starts_with_document_part(text: str) -> bool:
-    for line in text.split("\n"):
-        s = line.strip()
-        if not s:
-            continue
-        return _DOCUMENT_PART_LINE_RE.match(s) is not None
-    return False
-
-
-def _infer_heading_from_chunk_start(text: str) -> tuple[str | None, str]:
-    """Heading and section_type from the start of chunk text (first substantive line)."""
-    for line in text.split("\n"):
-        s = line.strip()
-        if not s:
-            continue
-        if _DOCUMENT_PART_LINE_RE.match(s):
-            continue
-        cand = _extract_heading_candidate(s)
-        if cand:
-            return cand, _section_type_for_title(cand)
-        break
-    return None, "other"
-
-
-def _extract_trusted_heading_for_following_table(text: str) -> tuple[str | None, str]:
-    """Extract heading context from chunk text to apply to the immediately following table."""
-    lines = [ln.strip() for ln in text.split("\n") if ln.strip()]
-    if not lines:
-        return None, "other"
-    for i, line in enumerate(lines):
-        if _DOCUMENT_PART_LINE_RE.match(line):
-            scan_end = min(i + 8, len(lines))
-            for j in range(i + 1, scan_end):
-                cand = _extract_heading_candidate(lines[j])
-                if cand:
-                    return cand, _section_type_for_title(cand)
-    heading, heading_type = _infer_heading_from_chunk_start(text)
-    if heading:
-        return heading, heading_type
-    return None, "other"
 
 
 def _is_header_only_text(text: str, *, is_table: bool) -> bool:
@@ -166,42 +57,15 @@ def _is_header_only_text(text: str, *, is_table: bool) -> bool:
     lines = [ln.strip() for ln in stripped.split("\n") if ln.strip()]
     if len(lines) > 2:
         return False
-    if len(lines) > 1 and not all(_extract_heading_candidate(ln) is not None for ln in lines):
+    if len(lines) > 1 and not all(extract_heading_candidate(ln) is not None for ln in lines):
         return False
     if any(ln.startswith(("- ", "* ", "• ", "1.", "2.")) for ln in lines):
         return False
     words = stripped.split()
     if len(words) > 10:
         return False
-    # Require it to look like a heading we would extract
     first = lines[0] if lines else ""
-    return _extract_heading_candidate(first) is not None
-
-
-def _resolve_section_metadata(
-    text: str,
-    *,
-    pending_title: str | None,
-    pending_type: str,
-    current_title: str | None,
-    current_type: str,
-) -> tuple[str | None, str, str | None, str, str | None, str]:
-    """Return section fields, cleared pending, and updated carry-forward section for subsequent chunks."""
-    own_title, own_type = _infer_heading_from_chunk_start(text)
-
-    if pending_title:
-        section_title, section_type = pending_title, pending_type
-        new_pending_title, new_pending_type = None, "other"
-        if own_title:
-            section_title, section_type = own_title, own_type
-        new_current_title = section_title
-        new_current_type = section_type
-        return section_title, section_type, new_pending_title, new_pending_type, new_current_title, new_current_type
-
-    if own_title:
-        return own_title, own_type, None, "other", own_title, own_type
-
-    return current_title, current_type, None, "other", current_title, current_type
+    return extract_heading_candidate(first) is not None
 
 
 def _text_has_html_table(text: str) -> bool:
@@ -316,6 +180,119 @@ def _merge_orphan_table_prefaces(nodes: List[BaseNode]) -> List[BaseNode]:
     return out
 
 
+def _section_context_for_node(
+    *,
+    full_text: str,
+    node_text: str,
+    search_from: int,
+    section_spans: list,
+    carry_section: SectionContext | None,
+    is_table: bool,
+    node_meta: dict,
+) -> tuple[SectionContext, str | None, int]:
+    offset = node_start_offset(full_text, node_text, search_from)
+    ctx = section_context_at_offset(section_spans, offset, carry_in=carry_section)
+    table_caption = None
+    if is_table:
+        raw_caption = _section_title_from_table(node_meta, node_text)
+        table_caption = table_caption_for_metadata(ctx.section_title, raw_caption)
+    next_search = max(search_from, offset + 1) if offset >= search_from else search_from
+    return ctx, table_caption, next_search
+
+
+def _process_nodes(
+    parsed: List[BaseNode],
+    *,
+    full_text: str,
+    section_spans: list,
+    carry_section: SectionContext | None,
+    base_meta: dict,
+    doc_type: DocumentType,
+    document_metadata: NormalizedDocumentMetadata,
+    chunk_ingested_at: str,
+    chunk_index: int,
+) -> tuple[List[BaseNode], int, SectionContext | None]:
+    final_nodes: List[BaseNode] = []
+    search_from = 0
+    last_ctx = carry_section
+
+    for node in parsed:
+        node_meta = dict(node.metadata or {})
+        is_table = _is_table_body_node(node_meta, node.text or "")
+
+        if _is_header_only_text(node.text, is_table=is_table):
+            _, _, search_from = _section_context_for_node(
+                full_text=full_text,
+                node_text=node.text or "",
+                search_from=search_from,
+                section_spans=section_spans,
+                carry_section=last_ctx,
+                is_table=False,
+                node_meta=node_meta,
+            )
+            continue
+
+        ctx, table_caption, search_from = _section_context_for_node(
+            full_text=full_text,
+            node_text=node.text or "",
+            search_from=search_from,
+            section_spans=section_spans,
+            carry_section=last_ctx,
+            is_table=is_table,
+            node_meta=node_meta,
+        )
+        last_ctx = ctx
+
+        meta_base = {
+            **base_meta,
+            **node_meta,
+            "table_summary": node_meta.get("table_summary"),
+            "is_table": is_table,
+            "chunk_ingested_at": chunk_ingested_at,
+        }
+        chunk_meta = {
+            **meta_base,
+            "chunk_index": chunk_index,
+            "chunk_id": f"{document_metadata.property_id}:{chunk_index}",
+            "section_type": ctx.section_type,
+            "section_title": ctx.section_title,
+            "section_hierarchy": ctx.section_hierarchy,
+        }
+        if table_caption:
+            chunk_meta["table_title"] = table_caption
+
+        if is_table:
+            node.metadata.update(chunk_meta)
+            final_nodes.append(node)
+            chunk_index += 1
+            continue
+
+        if len(node.text) > doc_type.chunk_size:
+            sub_chunk_size = max(1, doc_type.chunk_size // 4)
+            sub_overlap = min(doc_type.chunk_overlap, max(0, sub_chunk_size - 1))
+            sub_parser = SentenceSplitter(
+                chunk_size=sub_chunk_size,
+                chunk_overlap=sub_overlap,
+            )
+            sub_nodes = sub_parser.get_nodes_from_documents([Document(text=node.text)])
+            for sn in sub_nodes:
+                sn.metadata.update(
+                    {
+                        **chunk_meta,
+                        "chunk_index": chunk_index,
+                        "chunk_id": f"{document_metadata.property_id}:{chunk_index}",
+                    }
+                )
+                final_nodes.append(sn)
+                chunk_index += 1
+        else:
+            node.metadata.update(chunk_meta)
+            final_nodes.append(node)
+            chunk_index += 1
+
+    return final_nodes, chunk_index, last_ctx
+
+
 def markdown_documents_to_nodes(
     documents: List[Document],
     *,
@@ -331,15 +308,9 @@ def markdown_documents_to_nodes(
 
     final_nodes: List[BaseNode] = []
     chunk_index = 0
+    carry_section: SectionContext | None = None
 
     for doc in documents:
-        pending_section_title = None
-        pending_section_type = "other"
-        pending_table_section_title = None
-        pending_table_section_type = "other"
-        current_section_title = None
-        current_section_type = "other"
-
         page_number = doc.metadata.get("page_number")
         page_start = doc.metadata.get("page_start")
         page_end = doc.metadata.get("page_end")
@@ -371,135 +342,23 @@ def markdown_documents_to_nodes(
         text = _DOCUMENT_ANALYSIS_RE.sub("", doc.text or "").strip()
         if not text.strip():
             continue
-        clean = Document(text=text, metadata=doc.metadata or {})
+
+        normalized_text = prepare_page_markdown(text)
+        section_spans = build_section_spans(normalized_text)
+        clean = Document(text=normalized_text, metadata=doc.metadata or {})
         parsed = _merge_orphan_table_prefaces(_NODE_PARSER.get_nodes_from_documents([clean]))
-
-        for node in parsed:
-            node_meta = dict(node.metadata or {})
-            is_table = _is_table_body_node(node_meta, node.text or "")
-
-            if is_table and pending_table_section_title:
-                table_section_title = pending_table_section_title
-                table_section_type = pending_table_section_type
-                pending_table_section_title = None
-                pending_table_section_type = "other"
-            elif is_table:
-                own_title, own_type = _infer_heading_from_chunk_start(node.text or "")
-                if own_title:
-                    table_section_title = own_title
-                    table_section_type = own_type
-                else:
-                    table_section_title = _section_title_from_table(node_meta, node.text or "")
-                    table_section_type = (
-                        _section_type_for_title(table_section_title)
-                        if table_section_title
-                        else "other"
-                    )
-            else:
-                table_context_title, table_context_type = _extract_trusted_heading_for_following_table(
-                    node.text or ""
-                )
-                if table_context_title:
-                    pending_table_section_title = table_context_title
-                    pending_table_section_type = table_context_type
-                elif _chunk_starts_with_document_part(node.text or ""):
-                    pending_table_section_title = None
-                    pending_table_section_type = "other"
-
-            if _is_header_only_text(node.text, is_table=is_table):
-                ht, hty = _infer_heading_from_chunk_start(node.text)
-                if ht:
-                    pending_section_title = ht
-                    pending_section_type = hty
-                    current_section_title = ht
-                    current_section_type = hty
-                continue
-
-            meta_base = {
-                **base_meta,
-                **node_meta,
-                "table_summary": node_meta.get("table_summary"),
-                "is_table": is_table,
-                "chunk_ingested_at": chunk_ingested_at,
-            }
-
-            if is_table:
-                node.metadata.update(
-                    {
-                        **meta_base,
-                        "chunk_index": chunk_index,
-                        "chunk_id": f"{document_metadata.property_id}:{chunk_index}",
-                        "section_type": table_section_type,
-                        "section_title": table_section_title,
-                        "section_hierarchy": table_section_title,
-                    }
-                )
-                final_nodes.append(node)
-                chunk_index += 1
-                continue
-
-            if len(node.text) > doc_type.chunk_size and not is_table:
-                sub_chunk_size = max(1, doc_type.chunk_size // 4)
-                sub_overlap = min(doc_type.chunk_overlap, max(0, sub_chunk_size - 1))
-                sub_parser = SentenceSplitter(
-                    chunk_size=sub_chunk_size,
-                    chunk_overlap=sub_overlap,
-                )
-                sub_nodes = sub_parser.get_nodes_from_documents([Document(text=node.text)])
-                for sn in sub_nodes:
-                    (
-                        section_title,
-                        section_type,
-                        pending_section_title,
-                        pending_section_type,
-                        current_section_title,
-                        current_section_type,
-                    ) = _resolve_section_metadata(
-                        sn.text,
-                        pending_title=pending_section_title,
-                        pending_type=pending_section_type,
-                        current_title=current_section_title,
-                        current_type=current_section_type,
-                    )
-                    sn.metadata.update(
-                        {
-                            **meta_base,
-                            "chunk_index": chunk_index,
-                            "chunk_id": f"{document_metadata.property_id}:{chunk_index}",
-                            "section_type": section_type,
-                            "section_title": section_title,
-                            "section_hierarchy": section_title,
-                        }
-                    )
-                    final_nodes.append(sn)
-                    chunk_index += 1
-            else:
-                (
-                    section_title,
-                    section_type,
-                    pending_section_title,
-                    pending_section_type,
-                    current_section_title,
-                    current_section_type,
-                ) = _resolve_section_metadata(
-                    node.text,
-                    pending_title=pending_section_title,
-                    pending_type=pending_section_type,
-                    current_title=current_section_title,
-                    current_type=current_section_type,
-                )
-                node.metadata.update(
-                    {
-                        **meta_base,
-                        "chunk_index": chunk_index,
-                        "chunk_id": f"{document_metadata.property_id}:{chunk_index}",
-                        "section_type": section_type,
-                        "section_title": section_title,
-                        "section_hierarchy": section_title,
-                    }
-                )
-                final_nodes.append(node)
-                chunk_index += 1
+        page_nodes, chunk_index, carry_section = _process_nodes(
+            parsed,
+            full_text=normalized_text,
+            section_spans=section_spans,
+            carry_section=carry_section,
+            base_meta=base_meta,
+            doc_type=doc_type,
+            document_metadata=document_metadata,
+            chunk_ingested_at=chunk_ingested_at,
+            chunk_index=chunk_index,
+        )
+        final_nodes.extend(page_nodes)
 
     return final_nodes
 
