@@ -1130,6 +1130,127 @@ a {
   outline-offset: 2px;
 }
 
+.extract-page-desc {
+  margin-top: 0.35rem;
+  margin-bottom: 1.25rem;
+  max-width: 42rem;
+}
+
+.extract-toolbar {
+  margin-bottom: 1rem;
+}
+
+.extract-toolbar label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.extract-pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.extract-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.extract-page-size select {
+  font: inherit;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.extract-pagination {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.extract-pagination-status {
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.extract-index-table-wrap {
+  margin-top: 0.5rem;
+}
+
+.extract-row-clickable {
+  cursor: pointer;
+}
+
+.extract-row-clickable:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.extract-row-selected {
+  cursor: pointer;
+  background: var(--bg-muted);
+}
+
+.extract-row-selected td {
+  font-weight: 500;
+}
+
+.extract-detail-panel {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  background: var(--bg-muted);
+}
+
+.extract-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.extract-detail-header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.extract-detail-html {
+  overflow-x: auto;
+  max-height: min(28rem, 60vh);
+  overflow-y: auto;
+}
+
+.extract-detail-html table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.extract-detail-html th,
+.extract-detail-html td {
+  text-align: left;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.extract-detail-html th {
+  background: var(--bg-muted);
+  font-weight: 600;
+}
+
 @media (max-width: 720px) {
   .app-shell {
     flex-direction: column;

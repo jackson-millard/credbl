@@ -46,7 +46,26 @@ def test_ensure_ingestion_payload_indexes_creates_property_indexes() -> None:
     ensure_ingestion_payload_indexes(client, "my_collection")
 
     created_fields = [call.kwargs["field_name"] for call in client.create_payload_index.call_args_list]
-    assert created_fields == ["org_id", "object_id", "property_id", "property_address"]
+    keyword_fields = [
+        call.kwargs["field_name"]
+        for call in client.create_payload_index.call_args_list
+        if call.kwargs.get("field_schema") == qdrant_models.PayloadSchemaType.KEYWORD
+        or "field_schema" not in call.kwargs
+    ]
+    assert keyword_fields == [
+        "org_id",
+        "object_id",
+        "property_id",
+        "property_address",
+        "chunk_id",
+    ]
+    bool_calls = [
+        call
+        for call in client.create_payload_index.call_args_list
+        if call.kwargs.get("field_schema") == qdrant_models.PayloadSchemaType.BOOL
+    ]
+    assert len(bool_calls) == 1
+    assert bool_calls[0].kwargs["field_name"] == "is_table"
 
 
 def test_list_properties_for_org_dedupes_by_property_id() -> None:
