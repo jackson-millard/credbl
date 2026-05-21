@@ -37,6 +37,11 @@ from credbl_ai_extract.backend.deps import (
 )
 from credbl_ai_extract.backend.document_types import list_document_types
 from credbl_ai_extract.backend.metadata_ingestion import UploadMetadataInput, normalize_document_type
+from credbl_ai_extract.backend.upload_duplicate import lookup_upload_duplicate
+from credbl_ai_extract.backend.upload_metadata_inference import (
+    UploadAnalyzeResponse,
+    analyze_upload_file,
+)
 from credbl_ai_extract.backend.utils import (
     build_s3_key,
     content_type_for_upload_suffix,
@@ -843,6 +848,79 @@ async def delete_chat_session(
         conversation_id.strip(),
         result.rowcount,
     )
+
+
+@app.post("/api/upload/analyze", response_model=UploadAnalyzeResponse)
+async def api_upload_analyze(
+    org_id: Annotated[str, Depends(get_org_id)],
+    user_id: Annotated[str | None, Depends(get_optional_user_id)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+    file: UploadFile = File(...),
+) -> UploadAnalyzeResponse:
+    raw_name = (file.filename or "").strip()
+    if not raw_name:
+        raise HTTPException(
+            status_code=400,
+            detail="A file name with a .pdf, .doc, .docx, or .csv extension is required.",
+        )
+    object_ext = Path(raw_name).suffix.lower()
+    if object_ext not in (".pdf", ".doc", ".docx", ".csv"):
+        raise HTTPException(
+            status_code=400,
+            detail="Supported types: PDF, Word (.pdf, .doc, .docx), CSV (.csv).",
+        )
+    contents = await file.read()
+    digest = hashlib.sha256(contents).hexdigest()
+    duplicate = await lookup_upload_duplicate(
+        session,
+        org_id=org_id,
+        content_sha256=digest,
+    )
+    if duplicate is not None and duplicate.blocking:
+        logger.info(
+            "api_upload_analyze duplicate_blocked org=%s sha256_prefix=%s status=%s upload_id=%s",
+            org_id,
+            digest[:12],
+            duplicate.ingestion_status,
+            duplicate.upload_id,
+        )
+        return JSONResponse(
+            status_code=409,
+            content={
+                "detail": duplicate.detail,
+                "upload_id": duplicate.upload_id,
+                "ingestion_status": duplicate.ingestion_status,
+                "content_sha256": digest,
+            },
+        )
+    logger.info(
+        "api_upload_analyze start org=%s user=%s bytes=%d filename=%s sha256_prefix=%s",
+        org_id,
+        user_id,
+        len(contents),
+        raw_name,
+        digest[:12],
+    )
+    try:
+        result = await asyncio.to_thread(
+            analyze_upload_file,
+            contents,
+            filename=raw_name,
+        )
+        result.content_sha256 = digest
+        result.duplicate = duplicate
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        logger.exception("api_upload_analyze failed org=%s filename=%s", org_id, raw_name)
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("api_upload_analyze failed org=%s filename=%s", org_id, raw_name)
+        raise HTTPException(
+            status_code=500,
+            detail="Could not analyze the document. Try again or enter metadata manually.",
+        ) from exc
 
 
 @app.post("/api/upload")
