@@ -1,5 +1,9 @@
 import { useAuth } from "@clerk/react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import UploadConfirmModal, {
+  type InferredUploadMetadata,
+  type UploadConfirmValues,
+} from "../components/UploadConfirmModal";
 import { apiHeaders, apiUrl, readApiJson } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 import { FALLBACK_DOCUMENT_TYPES } from "../data/documentTypes";
@@ -25,19 +29,11 @@ type UploadRow = {
 export default function UploadPage() {
   const { getToken, orgId } = useAuth();
   const [types, setTypes] = useState<DocumentTypeItem[]>(FALLBACK_DOCUMENT_TYPES);
-  const [documentType, setDocumentType] = useState(
-    FALLBACK_DOCUMENT_TYPES[0]?.key ?? "",
-  );
   const [file, setFile] = useState<File | null>(null);
-  const [propertyAddress, setPropertyAddress] = useState("");
-  const [propertyName, setPropertyName] = useState("");
-  const [owner, setOwner] = useState("");
-  const [city, setCity] = useState("");
-  const [market, setMarket] = useState("");
-  const [submarket, setSubmarket] = useState("");
-  const [state, setState] = useState("");
-  const [zip, setZip] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [inferred, setInferred] = useState<InferredUploadMetadata | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<UploadRow[]>([]);
@@ -82,9 +78,6 @@ export default function UploadPage() {
         const data = await readApiJson<DocumentTypeItem[]>(res);
         if (!cancelled && Array.isArray(data) && data.length > 0) {
           setTypes(data);
-          setDocumentType((prev) =>
-            data.some((t) => t.key === prev) ? prev : data[0].key,
-          );
         }
       } catch {
         /* keep FALLBACK_DOCUMENT_TYPES */
@@ -108,14 +101,63 @@ export default function UploadPage() {
     return () => window.clearInterval(t);
   }, [history, loadUploads]);
 
-  async function onSubmit(e: FormEvent) {
+  async function onAnalyze(e: FormEvent) {
     e.preventDefault();
     if (!file) {
       setError("Choose a supported file (.pdf, .doc, .docx, .csv).");
       setResult(null);
       return;
     }
-    setLoading(true);
+    setAnalyzing(true);
+    setError(null);
+    setResult(null);
+    setConfirmOpen(false);
+    setInferred(null);
+
+    const body = new FormData();
+    body.append("file", file);
+
+    try {
+      const headers = await apiHeaders(getToken, orgId);
+      const res = await fetch(apiUrl("/api/upload/analyze"), {
+        method: "POST",
+        headers,
+        body,
+      });
+      const data: unknown = await readApiJson<unknown>(res);
+
+      if (res.status === 409) {
+        const d = data as { detail?: string };
+        setError(
+          typeof d.detail === "string"
+            ? d.detail
+            : "This file was already uploaded.",
+        );
+        setResult(null);
+        return;
+      }
+
+      if (!res.ok) {
+        throw new Error(
+          messageFromFastApiBody(data, res.statusText || "Analysis failed"),
+        );
+      }
+
+      setInferred(data as InferredUploadMetadata);
+      setConfirmOpen(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  async function onConfirmUpload(values: UploadConfirmValues) {
+    if (!file) {
+      setError("Choose a supported file (.pdf, .doc, .docx, .csv).");
+      return;
+    }
+    setUploading(true);
     setError(null);
     setResult(null);
 
@@ -124,21 +166,21 @@ export default function UploadPage() {
       digest = await sha256Hex(file);
     } catch {
       setError("Could not read the file.");
-      setLoading(false);
+      setUploading(false);
       return;
     }
 
     const body = new FormData();
     body.append("file", file);
-    body.append("document_type", documentType);
-    body.append("property_address", propertyAddress.trim());
-    if (propertyName.trim()) body.append("property_name", propertyName.trim());
-    if (owner.trim()) body.append("owner", owner.trim());
-    if (city.trim()) body.append("city", city.trim());
-    if (state.trim()) body.append("state", state.trim());
-    if (zip.trim()) body.append("zip", zip.trim());
-    if (market.trim()) body.append("market", market.trim());
-    if (submarket.trim()) body.append("submarket", submarket.trim());
+    body.append("document_type", values.documentType);
+    body.append("property_address", values.propertyAddress);
+    if (values.propertyName) body.append("property_name", values.propertyName);
+    if (values.owner) body.append("owner", values.owner);
+    if (values.city) body.append("city", values.city);
+    if (values.state) body.append("state", values.state);
+    if (values.zip) body.append("zip", values.zip);
+    if (values.market) body.append("market", values.market);
+    if (values.submarket) body.append("submarket", values.submarket);
     body.append("dry_run", "false");
     body.append("content_sha256", digest);
 
@@ -152,13 +194,14 @@ export default function UploadPage() {
       const data: unknown = await readApiJson<unknown>(res);
 
       if (res.status === 409) {
-        const d = data as { detail?: string; s3_key?: string };
+        const d = data as { detail?: string };
         const msg =
           typeof d.detail === "string"
             ? d.detail
             : "This file was already uploaded.";
         setError(msg);
         setResult(null);
+        setConfirmOpen(false);
         await loadUploads();
         return;
       }
@@ -170,12 +213,19 @@ export default function UploadPage() {
       }
 
       setResult(JSON.stringify(data, null, 2));
+      setConfirmOpen(false);
+      setInferred(null);
       await loadUploads();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      setUploading(false);
     }
+  }
+
+  function handleCancelConfirm() {
+    if (uploading) return;
+    setConfirmOpen(false);
   }
 
   async function removeUpload(id: string) {
@@ -201,112 +251,13 @@ export default function UploadPage() {
     }
   }
 
+  const busy = analyzing || uploading;
+
   return (
     <div className="page upload-page">
       <h1>Upload Document</h1>
 
-      <form onSubmit={onSubmit}>
-        <label>
-          Document type
-          <select
-            name="document_type"
-            required
-            value={documentType}
-            onChange={(e) => setDocumentType(e.target.value)}
-          >
-            {types.map((t) => (
-              <option key={t.key} value={t.key}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label>
-          Property address
-          <input
-            type="text"
-            name="property_address"
-            required
-            value={propertyAddress}
-            onChange={(e) => setPropertyAddress(e.target.value)}
-            placeholder=""
-          />
-        </label>
-
-        <label>
-          Property name (optional)
-          <input
-            type="text"
-            name="property_name"
-            value={propertyName}
-            onChange={(e) => setPropertyName(e.target.value)}
-          />
-        </label>
-
-        <label>
-          Owner (optional)
-          <input
-            type="text"
-            name="owner"
-            value={owner}
-            onChange={(e) => setOwner(e.target.value)}
-          />
-        </label>
-
-        <label>
-          City
-          <input
-            type="text"
-            name="city"
-            required
-            value={city}
-            onChange={(e) => setCity(e.target.value)}
-          />
-        </label>
-
-        <label>
-          State 
-          <input
-            type="text"
-            name="state"
-            required
-            value={state}
-            onChange={(e) => setState(e.target.value)}
-          />
-        </label>
-
-        <label>
-          Zip Code 
-          <input
-            type="text"
-            name="zip"
-            required
-            value={zip}
-            onChange={(e) => setZip(e.target.value)}
-          />
-        </label>
-
-        <label>
-          Market (optional)
-          <input
-            type="text"
-            name="market"
-            value={market}
-            onChange={(e) => setMarket(e.target.value)}
-          />
-        </label>
-
-        <label>
-          Submarket (optional)
-          <input
-            type="text"
-            name="submarket"
-            value={submarket}
-            onChange={(e) => setSubmarket(e.target.value)}
-          />
-        </label>
-
+      <form onSubmit={onAnalyze}>
         <label>
           Document file
           <input
@@ -314,17 +265,27 @@ export default function UploadPage() {
             name="file"
             accept=".pdf,.doc,.docx,.csv,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/csv"
             required
+            disabled={busy}
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
         </label>
 
-        <button type="submit" disabled={loading}>
-          {loading ? "Uploading…" : "Extract"}
+        <button type="submit" disabled={busy || !file}>
+          {analyzing ? "Analyzing…" : "Analyze"}
         </button>
       </form>
 
       {error ? <p className="error">{error}</p> : null}
       {result ? <pre className="result">{result}</pre> : null}
+
+      <UploadConfirmModal
+        open={confirmOpen}
+        inferred={inferred}
+        types={types}
+        loading={uploading}
+        onCancel={handleCancelConfirm}
+        onConfirm={(values) => void onConfirmUpload(values)}
+      />
 
       <section className="upload-history" aria-labelledby="upload-history-heading">
         <div className="upload-history-header">
