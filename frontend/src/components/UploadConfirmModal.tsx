@@ -1,4 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import UploadMetadataFields, {
+  trimUploadConfirmValues,
+  validateUploadConfirmValues,
+} from "./UploadMetadataFields";
 
 type DocumentTypeItem = { key: string; label: string };
 
@@ -35,16 +39,29 @@ export type InferredUploadMetadata = {
   duplicate?: UploadDuplicateHint | null;
 };
 
-type Props = {
-  open: boolean;
-  inferred: InferredUploadMetadata | null;
-  types: DocumentTypeItem[];
-  loading: boolean;
-  onCancel: () => void;
-  onConfirm: (values: UploadConfirmValues) => void;
+export type UploadConfirmItem = {
+  file: File;
+  inferred: InferredUploadMetadata;
 };
 
-function valuesFromInferred(inferred: InferredUploadMetadata | null): UploadConfirmValues {
+export type UploadConfirmPayload = {
+  file: File;
+  values: UploadConfirmValues;
+};
+
+type Props = {
+  open: boolean;
+  items: UploadConfirmItem[];
+  types: DocumentTypeItem[];
+  loading: boolean;
+  uploadProgress?: string | null;
+  onCancel: () => void;
+  onConfirm: (payloads: UploadConfirmPayload[]) => void;
+};
+
+export function valuesFromInferred(
+  inferred: InferredUploadMetadata | null,
+): UploadConfirmValues {
   return {
     documentType: inferred?.document_type ?? "",
     propertyAddress: inferred?.property_address ?? "",
@@ -58,43 +75,54 @@ function valuesFromInferred(inferred: InferredUploadMetadata | null): UploadConf
   };
 }
 
+function resolveDocumentType(
+  inferredType: string,
+  types: DocumentTypeItem[],
+): string {
+  if (inferredType && types.some((t) => t.key === inferredType)) {
+    return inferredType;
+  }
+  return types[0]?.key ?? "";
+}
+
+function initialValuesForItem(
+  item: UploadConfirmItem,
+  types: DocumentTypeItem[],
+): UploadConfirmValues {
+  const v = valuesFromInferred(item.inferred);
+  return {
+    ...v,
+    documentType: resolveDocumentType(v.documentType, types),
+  };
+}
+
 export default function UploadConfirmModal({
   open,
-  inferred,
+  items,
   types,
   loading,
+  uploadProgress,
   onCancel,
   onConfirm,
 }: Props) {
-  const [documentType, setDocumentType] = useState("");
-  const [propertyAddress, setPropertyAddress] = useState("");
-  const [propertyName, setPropertyName] = useState("");
-  const [owner, setOwner] = useState("");
-  const [city, setCity] = useState("");
-  const [state, setState] = useState("");
-  const [zip, setZip] = useState("");
-  const [market, setMarket] = useState("");
-  const [submarket, setSubmarket] = useState("");
+  const [valuesByKey, setValuesByKey] = useState<Record<string, UploadConfirmValues>>({});
   const [validationError, setValidationError] = useState<string | null>(null);
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  const itemKeys = items.map(
+    (item) => `${item.file.name}-${item.file.size}-${item.file.lastModified}`,
+  );
 
   useEffect(() => {
-    if (!open || !inferred) return;
-    const v = valuesFromInferred(inferred);
-    const docType =
-      v.documentType && types.some((t) => t.key === v.documentType)
-        ? v.documentType
-        : (types[0]?.key ?? "");
-    setDocumentType(docType);
-    setPropertyAddress(v.propertyAddress);
-    setPropertyName(v.propertyName);
-    setOwner(v.owner);
-    setCity(v.city);
-    setState(v.state);
-    setZip(v.zip);
-    setMarket(v.market);
-    setSubmarket(v.submarket);
+    if (!open || items.length === 0) return;
+    const next: Record<string, UploadConfirmValues> = {};
+    for (const item of items) {
+      const key = `${item.file.name}-${item.file.size}-${item.file.lastModified}`;
+      next[key] = initialValuesForItem(item, types);
+    }
+    setValuesByKey(next);
     setValidationError(null);
-  }, [open, inferred, types]);
+  }, [open, items, types]);
 
   useEffect(() => {
     if (!open) return;
@@ -105,42 +133,29 @@ export default function UploadConfirmModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, loading, onCancel]);
 
-  if (!open) return null;
+  if (!open || items.length === 0) return null;
+
+  const count = items.length;
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!documentType.trim()) {
-      setValidationError("Document type is required.");
-      return;
-    }
-    if (!propertyAddress.trim()) {
-      setValidationError("Property address is required.");
-      return;
-    }
-    if (!city.trim()) {
-      setValidationError("City is required.");
-      return;
-    }
-    if (!state.trim()) {
-      setValidationError("State is required.");
-      return;
-    }
-    if (!zip.trim()) {
-      setValidationError("Zip code is required.");
-      return;
+    for (let i = 0; i < items.length; i++) {
+      const key = itemKeys[i];
+      const values = valuesByKey[key];
+      if (!values) continue;
+      const err = validateUploadConfirmValues(values);
+      if (err) {
+        setValidationError(`${items[i].file.name}: ${err}`);
+        sectionRefs.current[key]?.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
     }
     setValidationError(null);
-    onConfirm({
-      documentType: documentType.trim(),
-      propertyAddress: propertyAddress.trim(),
-      propertyName: propertyName.trim(),
-      owner: owner.trim(),
-      city: city.trim(),
-      state: state.trim(),
-      zip: zip.trim(),
-      market: market.trim(),
-      submarket: submarket.trim(),
-    });
+    const payloads: UploadConfirmPayload[] = items.map((item, i) => ({
+      file: item.file,
+      values: trimUploadConfirmValues(valuesByKey[itemKeys[i]]),
+    }));
+    onConfirm(payloads);
   }
 
   return (
@@ -152,7 +167,7 @@ export default function UploadConfirmModal({
       }}
     >
       <div
-        className="upload-modal"
+        className={`upload-modal${count > 1 ? " upload-modal--multi" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="upload-confirm-title"
@@ -160,125 +175,48 @@ export default function UploadConfirmModal({
       >
         <h2 id="upload-confirm-title">Confirm upload details</h2>
         <p className="upload-modal-lead muted">
-          We inferred these values from your document. Review and edit if needed, then
-          confirm to upload.
+          {count === 1
+            ? "We inferred these values from your document. Review and edit if needed, then confirm to upload."
+            : `We inferred these values from your ${count} documents. Review and edit each file, then confirm to upload.`}
         </p>
 
-        {inferred?.duplicate?.detail && !inferred.duplicate.blocking ? (
-          <p className="muted upload-modal-duplicate">{inferred.duplicate.detail}</p>
-        ) : null}
-
         <form onSubmit={handleSubmit}>
-          <label>
-            Document type
-            <select
-              name="document_type"
-              required
-              value={documentType}
-              onChange={(e) => setDocumentType(e.target.value)}
-              disabled={loading}
-            >
-              {types.map((t) => (
-                <option key={t.key} value={t.key}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {items.map((item, i) => {
+            const key = itemKeys[i];
+            const values = valuesByKey[key];
+            if (!values) return null;
+            return (
+              <section
+                key={key}
+                ref={(el) => {
+                  sectionRefs.current[key] = el;
+                }}
+                className="upload-confirm-section"
+                aria-labelledby={`upload-section-${i}`}
+              >
+                <h3 id={`upload-section-${i}`} className="upload-confirm-section-title">
+                  {item.file.name}
+                </h3>
 
-          <label>
-            Property address
-            <input
-              type="text"
-              name="property_address"
-              required
-              value={propertyAddress}
-              onChange={(e) => setPropertyAddress(e.target.value)}
-              disabled={loading}
-            />
-          </label>
+                {item.inferred.duplicate?.detail && !item.inferred.duplicate.blocking ? (
+                  <p className="muted upload-modal-duplicate">{item.inferred.duplicate.detail}</p>
+                ) : null}
 
-          <label>
-            Property name (optional)
-            <input
-              type="text"
-              name="property_name"
-              value={propertyName}
-              onChange={(e) => setPropertyName(e.target.value)}
-              disabled={loading}
-            />
-          </label>
-
-          <label>
-            Owner (optional)
-            <input
-              type="text"
-              name="owner"
-              value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-              disabled={loading}
-            />
-          </label>
-
-          <label>
-            City
-            <input
-              type="text"
-              name="city"
-              required
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              disabled={loading}
-            />
-          </label>
-
-          <label>
-            State
-            <input
-              type="text"
-              name="state"
-              required
-              value={state}
-              onChange={(e) => setState(e.target.value)}
-              disabled={loading}
-            />
-          </label>
-
-          <label>
-            Zip Code
-            <input
-              type="text"
-              name="zip"
-              required
-              value={zip}
-              onChange={(e) => setZip(e.target.value)}
-              disabled={loading}
-            />
-          </label>
-
-          <label>
-            Market (optional)
-            <input
-              type="text"
-              name="market"
-              value={market}
-              onChange={(e) => setMarket(e.target.value)}
-              disabled={loading}
-            />
-          </label>
-
-          <label>
-            Submarket (optional)
-            <input
-              type="text"
-              name="submarket"
-              value={submarket}
-              onChange={(e) => setSubmarket(e.target.value)}
-              disabled={loading}
-            />
-          </label>
+                <UploadMetadataFields
+                  idPrefix={`upload-${i}`}
+                  values={values}
+                  types={types}
+                  disabled={loading}
+                  onChange={(v) =>
+                    setValuesByKey((prev) => ({ ...prev, [key]: v }))
+                  }
+                />
+              </section>
+            );
+          })}
 
           {validationError ? <p className="error">{validationError}</p> : null}
+          {uploadProgress ? <p className="muted upload-modal-progress">{uploadProgress}</p> : null}
 
           <div className="upload-modal-actions">
             <button
@@ -290,7 +228,11 @@ export default function UploadConfirmModal({
               Cancel
             </button>
             <button type="submit" className="upload-modal-primary" disabled={loading}>
-              {loading ? "Uploading…" : "Confirm upload"}
+              {loading
+                ? "Uploading…"
+                : count === 1
+                  ? "Confirm upload"
+                  : `Confirm upload (${count} files)`}
             </button>
           </div>
         </form>

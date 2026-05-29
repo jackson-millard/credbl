@@ -294,6 +294,141 @@ h2 {
   line-height: 1.15;
 }
 
+.upload-dropzone-wrap {
+  margin-top: 0.5rem;
+}
+
+.upload-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: 100%;
+  max-width: 280px;
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 1.25rem;
+  cursor: pointer;
+  font: inherit;
+  color: var(--ink-muted);
+  background: var(--bg-muted);
+  border: 2px dashed var(--border);
+  border-radius: 2px;
+  box-sizing: border-box;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.upload-dropzone:hover:not(:disabled),
+.upload-dropzone--active {
+  border-color: var(--ink);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.upload-dropzone:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.upload-dropzone:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.upload-dropzone-text {
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.upload-dropzone-or {
+  font-size: 0.85rem;
+}
+
+.upload-dropzone-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.upload-choose-label {
+  display: block;
+  margin-top: 1rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.upload-choose-button {
+  display: block;
+  margin-top: 0.5rem;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+
+.upload-choose-button:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.upload-choose-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.upload-file-list {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  max-width: 32rem;
+}
+
+.upload-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.upload-file-row:last-child {
+  border-bottom: none;
+}
+
+.upload-file-name {
+  font-size: 0.95rem;
+  word-break: break-all;
+}
+
+.upload-file-cap {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+}
+
+.upload-success {
+  margin-top: 1rem;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
 .upload-page label {
   display: block;
   margin-top: 1.25rem;
@@ -302,25 +437,6 @@ h2 {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink-muted);
-}
-
-.upload-page select,
-.upload-page input[type="file"] {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  margin-top: 0.5rem;
-  padding: 0.6rem 0.65rem;
-  font: inherit;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  box-sizing: border-box;
-}
-
-.upload-page input[type="file"] {
-  padding: 0.45rem 0.5rem;
 }
 
 .upload-page button[type="submit"] {
@@ -373,6 +489,36 @@ h2 {
   border-radius: 2px;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
   box-sizing: border-box;
+}
+
+.upload-modal--multi {
+  max-width: 40rem;
+}
+
+.upload-confirm-section {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.upload-confirm-section:first-of-type {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.upload-confirm-section-title {
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 0.75rem;
+  letter-spacing: -0.01em;
+  word-break: break-all;
+}
+
+.upload-modal-progress {
+  margin: 0.75rem 0 0;
+  font-size: 0.9rem;
 }
 
 .upload-modal h2 {

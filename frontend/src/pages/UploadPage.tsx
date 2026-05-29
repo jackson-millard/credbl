@@ -2,12 +2,19 @@ import { useAuth } from "@clerk/react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import UploadConfirmModal, {
   type InferredUploadMetadata,
-  type UploadConfirmValues,
+  type UploadConfirmItem,
+  type UploadConfirmPayload,
 } from "../components/UploadConfirmModal";
+import UploadDropzone from "../components/UploadDropzone";
 import { apiHeaders, apiUrl, readApiJson } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 import { FALLBACK_DOCUMENT_TYPES } from "../data/documentTypes";
 import { sha256Hex } from "../lib/sha256";
+import {
+  MAX_UPLOAD_FILES,
+  filterSupportedFiles,
+  mergeFilesByHash,
+} from "../lib/uploadFiles";
 import { formatWhen, statusLabel } from "../lib/uploadFormat";
 
 type DocumentTypeItem = { key: string; label: string };
@@ -26,19 +33,26 @@ type UploadRow = {
   created_at: string;
 };
 
+function formatDuplicateError(names: string[]): string {
+  const list = names.map((n) => `\`${n}\``).join(", ");
+  return `The following files have already been uploaded: ${list}. Remove them from your selection and click Analyze again.`;
+}
+
 export default function UploadPage() {
   const { getToken, orgId } = useAuth();
   const [types, setTypes] = useState<DocumentTypeItem[]>(FALLBACK_DOCUMENT_TYPES);
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [inferred, setInferred] = useState<InferredUploadMetadata | null>(null);
+  const [analyzed, setAnalyzed] = useState<UploadConfirmItem[]>([]);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<UploadRow[]>([]);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [uploadsOpen, setUploadsOpen] = useState(true);
+  const [merging, setMerging] = useState(false);
 
   const loadUploads = useCallback(async () => {
     setHistoryError(null);
@@ -101,10 +115,45 @@ export default function UploadPage() {
     return () => window.clearInterval(t);
   }, [history, loadUploads]);
 
+  async function addFiles(incoming: File[]) {
+    if (incoming.length === 0) return;
+    setMerging(true);
+    setError(null);
+    try {
+      const { supported, rejected } = filterSupportedFiles(incoming);
+      if (rejected.length > 0) {
+        setError(
+          `Unsupported file type: ${rejected.join(", ")}. Use .pdf, .doc, .docx, or .csv.`,
+        );
+      }
+      if (supported.length === 0) return;
+
+      const { merged, skippedDuplicates } = await mergeFilesByHash(files, supported);
+      let next = merged;
+      if (next.length > MAX_UPLOAD_FILES) {
+        next = next.slice(0, MAX_UPLOAD_FILES);
+        setError(`Maximum ${MAX_UPLOAD_FILES} files per batch. Extra files were not added.`);
+      } else if (skippedDuplicates.length > 0) {
+        setError(
+          `Skipped duplicate file(s) already in your selection: ${skippedDuplicates.join(", ")}.`,
+        );
+      }
+      setFiles(next);
+    } catch {
+      setError("Could not read one or more files.");
+    } finally {
+      setMerging(false);
+    }
+  }
+
+  function removeFileAt(index: number) {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  }
+
   async function onAnalyze(e: FormEvent) {
     e.preventDefault();
-    if (!file) {
-      setError("Choose a supported file (.pdf, .doc, .docx, .csv).");
+    if (files.length === 0) {
+      setError("Choose at least one supported file (.pdf, .doc, .docx, .csv).");
       setResult(null);
       return;
     }
@@ -112,38 +161,48 @@ export default function UploadPage() {
     setError(null);
     setResult(null);
     setConfirmOpen(false);
-    setInferred(null);
-
-    const body = new FormData();
-    body.append("file", file);
+    setAnalyzed([]);
 
     try {
       const headers = await apiHeaders(getToken, orgId);
-      const res = await fetch(apiUrl("/api/upload/analyze"), {
-        method: "POST",
-        headers,
-        body,
-      });
-      const data: unknown = await readApiJson<unknown>(res);
+      const results = await Promise.all(
+        files.map(async (file) => {
+          const body = new FormData();
+          body.append("file", file);
+          const res = await fetch(apiUrl("/api/upload/analyze"), {
+            method: "POST",
+            headers,
+            body,
+          });
+          const data: unknown = await readApiJson<unknown>(res);
+          return { file, res, data };
+        }),
+      );
 
-      if (res.status === 409) {
-        const d = data as { detail?: string };
-        setError(
-          typeof d.detail === "string"
-            ? d.detail
-            : "This file was already uploaded.",
-        );
-        setResult(null);
+      const blocking = results.filter((r) => r.res.status === 409);
+      const failed = results.filter((r) => !r.res.ok && r.res.status !== 409);
+      const ok = results.filter((r) => r.res.ok);
+
+      if (blocking.length > 0) {
+        setError(formatDuplicateError(blocking.map((b) => b.file.name)));
         return;
       }
 
-      if (!res.ok) {
-        throw new Error(
-          messageFromFastApiBody(data, res.statusText || "Analysis failed"),
+      if (failed.length > 0) {
+        const first = failed[0];
+        const msg = messageFromFastApiBody(
+          first.data,
+          first.res.statusText || "Analysis failed",
         );
+        setError(`${first.file.name}: ${msg}`);
+        return;
       }
 
-      setInferred(data as InferredUploadMetadata);
+      const items: UploadConfirmItem[] = ok.map((r) => ({
+        file: r.file,
+        inferred: r.data as InferredUploadMetadata,
+      }));
+      setAnalyzed(items);
       setConfirmOpen(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -152,74 +211,89 @@ export default function UploadPage() {
     }
   }
 
-  async function onConfirmUpload(values: UploadConfirmValues) {
-    if (!file) {
-      setError("Choose a supported file (.pdf, .doc, .docx, .csv).");
-      return;
-    }
+  async function onConfirmUpload(payloads: UploadConfirmPayload[]) {
+    if (payloads.length === 0) return;
     setUploading(true);
     setError(null);
     setResult(null);
+    setUploadProgress(null);
 
-    let digest: string;
-    try {
-      digest = await sha256Hex(file);
-    } catch {
-      setError("Could not read the file.");
-      setUploading(false);
-      return;
-    }
-
-    const body = new FormData();
-    body.append("file", file);
-    body.append("document_type", values.documentType);
-    body.append("property_address", values.propertyAddress);
-    if (values.propertyName) body.append("property_name", values.propertyName);
-    if (values.owner) body.append("owner", values.owner);
-    if (values.city) body.append("city", values.city);
-    if (values.state) body.append("state", values.state);
-    if (values.zip) body.append("zip", values.zip);
-    if (values.market) body.append("market", values.market);
-    if (values.submarket) body.append("submarket", values.submarket);
-    body.append("dry_run", "false");
-    body.append("content_sha256", digest);
+    const total = payloads.length;
+    let uploaded = 0;
 
     try {
       const headers = await apiHeaders(getToken, orgId);
-      const res = await fetch(apiUrl("/api/upload"), {
-        method: "POST",
-        headers,
-        body,
-      });
-      const data: unknown = await readApiJson<unknown>(res);
 
-      if (res.status === 409) {
-        const d = data as { detail?: string };
-        const msg =
-          typeof d.detail === "string"
-            ? d.detail
-            : "This file was already uploaded.";
-        setError(msg);
-        setResult(null);
-        setConfirmOpen(false);
-        await loadUploads();
-        return;
+      for (let i = 0; i < payloads.length; i++) {
+        const { file, values } = payloads[i];
+        setUploadProgress(`Uploading ${i + 1} of ${total}…`);
+
+        let digest: string;
+        try {
+          digest = await sha256Hex(file);
+        } catch {
+          setError(`Could not read ${file.name}.`);
+          setConfirmOpen(false);
+          return;
+        }
+
+        const body = new FormData();
+        body.append("file", file);
+        body.append("document_type", values.documentType);
+        body.append("property_address", values.propertyAddress);
+        if (values.propertyName) body.append("property_name", values.propertyName);
+        if (values.owner) body.append("owner", values.owner);
+        if (values.city) body.append("city", values.city);
+        if (values.state) body.append("state", values.state);
+        if (values.zip) body.append("zip", values.zip);
+        if (values.market) body.append("market", values.market);
+        if (values.submarket) body.append("submarket", values.submarket);
+        body.append("dry_run", "false");
+        body.append("content_sha256", digest);
+
+        const res = await fetch(apiUrl("/api/upload"), {
+          method: "POST",
+          headers,
+          body,
+        });
+        const data: unknown = await readApiJson<unknown>(res);
+
+        if (res.status === 409) {
+          const d = data as { detail?: string };
+          const msg =
+            typeof d.detail === "string"
+              ? d.detail
+              : "This file was already uploaded.";
+          setError(`${file.name}: ${msg}`);
+          setResult(null);
+          setConfirmOpen(false);
+          await loadUploads();
+          return;
+        }
+
+        if (!res.ok) {
+          throw new Error(
+            `${file.name}: ${messageFromFastApiBody(data, res.statusText || "Upload failed")}`,
+          );
+        }
+
+        uploaded += 1;
       }
 
-      if (!res.ok) {
-        throw new Error(
-          messageFromFastApiBody(data, res.statusText || "Upload failed"),
-        );
-      }
-
-      setResult(JSON.stringify(data, null, 2));
+      setResult(
+        uploaded === 1
+          ? "1 file uploaded successfully."
+          : `${uploaded} files uploaded successfully.`,
+      );
       setConfirmOpen(false);
-      setInferred(null);
+      setAnalyzed([]);
+      setFiles([]);
       await loadUploads();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setUploading(false);
+      setUploadProgress(null);
     }
   }
 
@@ -251,40 +325,37 @@ export default function UploadPage() {
     }
   }
 
-  const busy = analyzing || uploading;
+  const busy = analyzing || uploading || merging;
 
   return (
     <div className="page upload-page">
-      <h1>Upload Document</h1>
+      <h1>Upload Documents</h1>
 
       <form onSubmit={onAnalyze}>
-        <label>
-          Document file
-          <input
-            type="file"
-            name="file"
-            accept=".pdf,.doc,.docx,.csv,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/csv"
-            required
-            disabled={busy}
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-        </label>
+        <UploadDropzone
+          files={files}
+          onFilesChange={(incoming) => void addFiles(incoming)}
+          onRemoveFile={removeFileAt}
+          disabled={busy}
+          maxFiles={MAX_UPLOAD_FILES}
+        />
 
-        <button type="submit" disabled={busy || !file}>
+        <button type="submit" disabled={busy || files.length === 0}>
           {analyzing ? "Analyzing…" : "Analyze"}
         </button>
       </form>
 
       {error ? <p className="error">{error}</p> : null}
-      {result ? <pre className="result">{result}</pre> : null}
+      {result ? <p className="upload-success">{result}</p> : null}
 
       <UploadConfirmModal
         open={confirmOpen}
-        inferred={inferred}
+        items={analyzed}
         types={types}
         loading={uploading}
+        uploadProgress={uploadProgress}
         onCancel={handleCancelConfirm}
-        onConfirm={(values) => void onConfirmUpload(values)}
+        onConfirm={(payloads) => void onConfirmUpload(payloads)}
       />
 
       <section className="upload-history" aria-labelledby="upload-history-heading">
