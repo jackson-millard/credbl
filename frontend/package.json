@@ -12,9 +12,11 @@
   "dependencies": {
     "@clerk/react": "^6.1.4",
     "@tanstack/react-table": "^8.21.3",
+    "leaflet": "^1.9.4",
     "react": "^19.2.4",
     "react-country-state-city": "^1.1.12",
     "react-dom": "^19.2.4",
+    "react-leaflet": "^5.0.0",
     "react-markdown": "^10.1.0",
     "react-router-dom": "^7.13.2",
     "rehype-raw": "^7.0.0",
@@ -22,6 +24,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
+    "@types/leaflet": "^1.9.21",
     "@types/node": "^24.12.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

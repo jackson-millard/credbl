@@ -10,6 +10,8 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import PropertyMap from "../components/PropertyMap";
+import { usePropertyGeocodes } from "../hooks/usePropertyGeocodes";
 import { apiHeaders, apiUrl, readApiJson } from "../lib/api";
 import { messageFromFastApiBody } from "../lib/fastapiError";
 import { formatWhen, statusLabel } from "../lib/uploadFormat";
@@ -59,6 +61,9 @@ export default function DocumentsPage() {
     { id: "created_at", desc: true },
   ]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [selectedMapPropertyAddress, setSelectedMapPropertyAddress] = useState<string | null>(
+    null,
+  );
 
   const loadUploads = useCallback(async () => {
     setError(null);
@@ -169,6 +174,31 @@ export default function DocumentsPage() {
     },
     [getToken, orgId, loadUploads],
   );
+
+  const propertyChoicesForMap = useMemo(() => {
+    const byAddress = new Map<string, { id: string; address: string; label: string }>();
+    for (const row of uploads) {
+      const address = row.property_address?.trim() ?? "";
+      if (!address || byAddress.has(address)) continue;
+      byAddress.set(address, { id: address, address, label: address });
+    }
+    return Array.from(byAddress.values());
+  }, [uploads]);
+
+  const {
+    markers: geocodedMarkers,
+    loading: geocodingLoading,
+    error: geocodingError,
+    failedCount: geocodeFailedCount,
+    addressCount: geocodeAddressCount,
+  } = usePropertyGeocodes(propertyChoicesForMap);
+
+  const tableData = useMemo(() => {
+    if (!selectedMapPropertyAddress) return uploads;
+    return uploads.filter(
+      (row) => (row.property_address?.trim() ?? "") === selectedMapPropertyAddress,
+    );
+  }, [uploads, selectedMapPropertyAddress]);
 
   const documentTypeOptions = useMemo(() => {
     const set = new Set<string>();
@@ -294,7 +324,7 @@ export default function DocumentsPage() {
   );
 
   const table = useReactTable({
-    data: uploads,
+    data: tableData,
     columns,
     state: { sorting, columnFilters },
     onSortingChange: setSorting,
@@ -306,12 +336,28 @@ export default function DocumentsPage() {
 
   const visibleRows = table.getRowModel().rows;
   const headerGroups = table.getHeaderGroups();
-  const filtersActive = columnFilters.length > 0;
+  const filtersActive = columnFilters.length > 0 || selectedMapPropertyAddress !== null;
   const colCount = columns.length;
 
   return (
     <div className="page documents-page">
       <h1>Documents</h1>
+
+      {propertyChoicesForMap.length > 0 ? (
+        <PropertyMap
+          markers={geocodedMarkers}
+          loading={geocodingLoading}
+          failedCount={geocodeFailedCount}
+          addressCount={geocodeAddressCount}
+          error={geocodingError}
+          selectedPropertyIds={
+            selectedMapPropertyAddress ? [selectedMapPropertyAddress] : []
+          }
+          filterActionLabel="Show documents for this property"
+          onSelectProperty={(address) => setSelectedMapPropertyAddress(address)}
+          onClearSelection={() => setSelectedMapPropertyAddress(null)}
+        />
+      ) : null}
 
       {error ? <p className="error">{error}</p> : null}
       {loading && uploads.length === 0 ? (
@@ -468,7 +514,10 @@ export default function DocumentsPage() {
             <button
               type="button"
               className="link-button documents-clear-filters"
-              onClick={() => setColumnFilters([])}
+              onClick={() => {
+                setColumnFilters([]);
+                setSelectedMapPropertyAddress(null);
+              }}
             >
               Clear filters
             </button>

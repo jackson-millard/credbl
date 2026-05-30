@@ -6,6 +6,8 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import PropertyMap from "../components/PropertyMap";
+import { usePropertyGeocodes } from "../hooks/usePropertyGeocodes";
 import { apiHeaders, apiUrl, readApiJson } from "../lib/api";
 import { downloadBlob, slugForFilename } from "../lib/download";
 import { messageFromFastApiBody } from "../lib/fastapiError";
@@ -85,6 +87,26 @@ export default function ExtractPage() {
         .filter((p) => p.id.length > 0),
     [properties],
   );
+
+  const propertyChoicesForMap = useMemo(
+    () =>
+      properties
+        .map((p) => {
+          const id = p.property_id?.trim() || "";
+          const address = p.property_address.trim();
+          return { id, address, label: address ? `${address} (${id})` : id };
+        })
+        .filter((p) => p.address.length > 0),
+    [properties],
+  );
+
+  const {
+    markers: geocodedMarkers,
+    loading: geocodingLoading,
+    error: geocodingError,
+    failedCount: geocodeFailedCount,
+    addressCount: geocodeAddressCount,
+  } = usePropertyGeocodes(propertyChoicesForMap);
 
   const selectedSummaryLabel = useMemo(() => {
     if (selectedPropertyIds.length === 0) return "All properties";
@@ -282,6 +304,27 @@ export default function ExtractPage() {
       <p className="extract-page-desc muted">
         Browse table chunks from your indexed documents. Click a row to view the table and export Excel.
       </p>
+
+      {propertyChoicesForMap.length > 0 ? (
+        <PropertyMap
+          markers={geocodedMarkers}
+          loading={geocodingLoading}
+          failedCount={geocodeFailedCount}
+          addressCount={geocodeAddressCount}
+          error={geocodingError}
+          selectedPropertyIds={selectedPropertyIds}
+          onSelectProperty={(id) => {
+            setSelectedPropertyIds([id]);
+            setPage(1);
+            setSelectedChunkId(null);
+            setDetail(null);
+          }}
+          onClearSelection={() => {
+            setSelectedPropertyIds([]);
+            setPage(1);
+          }}
+        />
+      ) : null}
 
       {properties.length > 0 ? (
         <div className="extract-toolbar">
