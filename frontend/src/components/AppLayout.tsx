@@ -204,12 +204,12 @@ export default function AppLayout() {
             className={({ isActive }) =>
               `app-nav-link${isActive ? " active" : ""}`
             }
-            title="Documents"
+            title="My Properties"
           >
             <span className="app-nav-icon" aria-hidden>
               <NavIconDocuments />
             </span>
-            <span className="app-nav-text">Documents</span>
+            <span className="app-nav-text">My Properties</span>
           </NavLink>
         </nav>
       </aside>
