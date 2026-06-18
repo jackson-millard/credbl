@@ -61,6 +61,7 @@ def ensure_ingestion_payload_indexes(client: QdrantClient, collection_name: str)
     _ensure_keyword_payload_index(client, collection_name, "object_id")
     _ensure_keyword_payload_index(client, collection_name, "property_id")
     _ensure_keyword_payload_index(client, collection_name, "property_address")
+    _ensure_keyword_payload_index(client, collection_name, "address_key")
     _ensure_keyword_payload_index(client, collection_name, "chunk_id")
     try:
         client.create_payload_index(

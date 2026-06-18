@@ -40,12 +40,14 @@ worker = [
   "qdrant-client>=1.16.0",
   "fastembed>=0.3.0",
   "sentence-transformers>=3.0.0",
+  "censusgeocode>=0.5.3",
 ]
 
 [project.scripts]
 credbl-extract = "credbl_ai_extract.cli:main"
 credbl-worker = "credbl_ai_extract.backend.worker:run_worker"
 credbl-reindex-qdrant = "credbl_ai_extract.backend.reindex_qdrant_cli:main"
+credbl-backfill-property-ids = "credbl_ai_extract.backend.backfill_property_ids_cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

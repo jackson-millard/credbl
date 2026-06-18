@@ -90,6 +90,7 @@ def test_print_qdrant_chunks_from_markdown(
                 property_address=f"debug preview {markdown_path.stem}",
                 document_type=DocumentTypeKey.offering_memorandum,
             ),
+            org_id="org_debug",
             source_file=str(markdown_path),
         )
         bucket = "local-debug"

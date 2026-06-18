@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, Text, UniqueConstraint, func, text
+from sqlalchemy import DateTime, Float, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -44,6 +44,47 @@ class TenantUpload(Base):
     )
     ingestion_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     ingestion_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    property_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    resolved_canonical_address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    address_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    property_resolution_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    property_resolver: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+class Property(Base):
+    """Canonical property identity per org, keyed by resolved address."""
+
+    __tablename__ = "properties"
+    __table_args__ = (
+        UniqueConstraint(
+            "org_id",
+            "address_key",
+            name="uq_properties_org_address_key",
+        ),
+    )
+
+    property_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    org_id: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    address_key: Mapped[str] = mapped_column(String(512), nullable=False)
+    canonical_address: Mapped[str] = mapped_column(Text, nullable=False)
+    city: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    state: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    zip: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    resolver: Mapped[str] = mapped_column(String(64), nullable=False)
+    resolution_status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="resolved",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

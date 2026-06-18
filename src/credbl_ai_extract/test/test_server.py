@@ -61,7 +61,7 @@ def test_api_ask_forwards_optional_property_scope_to_rag() -> None:
     assert captured["kwargs"]["property_address"] == "1551 Busse Rd"
 
 
-def test_api_properties_returns_qdrant_distinct_options() -> None:
+def test_api_properties_returns_upload_distinct_options() -> None:
     async def _fake_to_thread(fn, *args, **kwargs):  # noqa: ANN001
         return [
             {"property_id": "prop_7600", "property_address": "7600 n barrington rd"},

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional, TypeVar
 
 from llama_index.core import Document
 from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
@@ -14,9 +15,12 @@ from llama_index.vector_stores.qdrant import QdrantVectorStore
 from credbl_ai_extract.backend.document_types import DocumentType, get_document_type
 from credbl_ai_extract.backend.db.worker_upload_status import update_upload_ingestion_sync
 from credbl_ai_extract.backend.gemini_retry import _is_rate_limit_error
-from credbl_ai_extract.backend.db.upload_file_lookup import fetch_upload_file_name_sync
+from credbl_ai_extract.backend.db.upload_file_lookup import (
+    fetch_upload_file_name_sync,
+    fetch_upload_property_id_sync,
+)
 from credbl_ai_extract.backend.metadata_ingestion import (
-    normalized_document_metadata_from_upload,
+    normalized_document_metadata_for_ingest,
     parse_upload_metadata_from_s3_metadata,
 )
 from credbl_ai_extract.backend.qdrant_document_chunks import delete_chunks_for_s3_object, qdrant_client_from_env
@@ -31,6 +35,27 @@ from credbl_ai_extract.backend.workerFunctions.pdf_to_markdown import pdf_bytes_
 from credbl_ai_extract.backend.workerFunctions.word_to_markdown import word_bytes_to_markdown_documents
 
 logger = logging.getLogger(__name__)
+
+_T = TypeVar("_T")
+
+
+def _call_with_retry(
+    fn: Callable[[], _T],
+    *,
+    attempts: int = 6,
+    delay_seconds: float = 1.0,
+    is_success: Callable[[_T], bool] | None = None,
+) -> _T:
+    """Retry a sync DB helper when the upload row may not be visible yet."""
+    last: _T | None = None
+    for attempt in range(attempts):
+        last = fn()
+        if is_success is None or is_success(last):
+            return last
+        if attempt + 1 < attempts:
+            time.sleep(delay_seconds)
+    assert last is not None
+    return last
 
 
 class IngestionTerminalFailure(Exception):
@@ -180,6 +205,25 @@ def _bytes_to_markdown_documents(
     )
 
 
+def _resolve_property_id_for_ingest(
+    *,
+    metadata: Dict[str, str],
+    org_id: str,
+    upload_uuid: Optional[uuid.UUID],
+    content_sha256: Optional[str],
+    s3_key: str,
+) -> Optional[str]:
+    from_s3 = (metadata.get("property-id") or "").strip()
+    if from_s3:
+        return from_s3
+    return fetch_upload_property_id_sync(
+        org_id=org_id,
+        upload_id=upload_uuid,
+        content_sha256=content_sha256,
+        s3_key=s3_key,
+    )
+
+
 def process_s3_object_for_qdrant(
     s3_client: Any,
     config: WorkerConfig,
@@ -253,8 +297,17 @@ def process_s3_object_for_qdrant(
         if not upload_display_name:
             upload_display_name = fetch_upload_file_name_sync(org_id=org_id, s3_key=key)
 
-        normalized_metadata = normalized_document_metadata_from_upload(
+        property_id = _resolve_property_id_for_ingest(
+            metadata=metadata,
+            org_id=org_id,
+            upload_uuid=upload_uuid,
+            content_sha256=content_sha256,
+            s3_key=key,
+        )
+        normalized_metadata = normalized_document_metadata_for_ingest(
             upload_metadata,
+            org_id=org_id,
+            property_id=property_id,
             source_file=key,
             upload_file_name=upload_display_name,
         )
@@ -275,14 +328,21 @@ def process_s3_object_for_qdrant(
         logger.info("Stored %s chunks for '%s'.", n, object_id)
 
         try:
-            updated = update_upload_ingestion_sync(
-                upload_id=upload_uuid,
-                org_id=org_id,
-                content_sha256=content_sha256,
-                ingestion_status="completed",
-                ingestion_error=None,
-                ingestion_error_code=None,
+            updated = _call_with_retry(
+                lambda: update_upload_ingestion_sync(
+                    upload_id=upload_uuid,
+                    org_id=org_id,
+                    content_sha256=content_sha256,
+                    ingestion_status="completed",
+                    ingestion_error=None,
+                    ingestion_error_code=None,
+                ),
+                is_success=bool,
             )
+            if not updated:
+                raise RuntimeError(
+                    f"Upload row not found for completed ingestion upload_id={upload_uuid} org={org_id}"
+                )
             logger.info(
                 "ingestion_status_transition pending_to_completed org=%s upload_id=%s updated=%s chunks=%s",
                 org_id,
