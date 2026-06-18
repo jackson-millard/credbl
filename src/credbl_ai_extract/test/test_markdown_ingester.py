@@ -9,11 +9,13 @@ from llama_index.core.schema import TextNode
 from credbl_ai_extract.backend.document_types import DocumentType
 from credbl_ai_extract.backend.metadata_ingestion import (
     DocumentTypeKey,
+    NormalizedDocumentMetadata,
     UploadMetadataInput,
     normalized_document_metadata_from_upload,
 )
 from credbl_ai_extract.backend.workerFunctions import markdown_ingester
 from credbl_ai_extract.backend.workerFunctions.markdown_ingester import (
+    _chunk_id_prefix,
     _is_header_only_text,
     _merge_orphan_table_prefaces,
     markdown_documents_to_nodes,
@@ -26,6 +28,7 @@ def _doc_meta() -> object:
             property_address="123 Main St",
             document_type=DocumentTypeKey.offering_memorandum,
         ),
+        org_id="org_test",
         source_file="/tmp/x.md",
     )
 
@@ -269,3 +272,67 @@ def test_second_table_uses_distinct_th_caption(mock_parser) -> None:
     assert nodes[0].metadata.get("table_title") is None
     assert nodes[1].metadata.get("section_title") == "OPERATING STATEMENT"
     assert nodes[1].metadata.get("table_title") == "Other Table Header"
+
+
+@patch.object(markdown_ingester, "_NODE_PARSER")
+def test_unresolved_metadata_uses_object_id_chunk_prefix(mock_parser) -> None:
+    mock_parser.get_nodes_from_documents.return_value = [
+        TextNode(text="Body text for chunk.", metadata={}),
+    ]
+    doc_meta = NormalizedDocumentMetadata(
+        property_id=None,
+        property_address="1551 busse rd",
+        property_resolution_status="needs_review",
+        document_type=DocumentTypeKey.offering_memorandum,
+    )
+    object_id = "s3://bucket/key/file.pdf"
+    prefix = _chunk_id_prefix(doc_meta, object_id)
+    assert prefix.startswith("unresolved_")
+
+    nodes = markdown_documents_to_nodes(
+        [Document(text="Body text for chunk.")],
+        doc_type=_small_doc_type(),
+        bucket="b",
+        key="k.md",
+        object_id=object_id,
+        document_metadata=doc_meta,
+        org_id="org",
+        chunk_ingested_at="2026-01-01T00:00:00+00:00",
+    )
+    assert len(nodes) == 1
+    assert nodes[0].metadata["property_id"] is None
+    assert nodes[0].metadata["property_address"] == "1551 busse rd"
+    assert nodes[0].metadata["property_resolution_status"] == "needs_review"
+    assert nodes[0].metadata["chunk_id"].startswith("unresolved_")
+
+
+@patch.object(markdown_ingester, "_NODE_PARSER")
+def test_resolved_metadata_includes_canonical_fields(mock_parser) -> None:
+    mock_parser.get_nodes_from_documents.return_value = [
+        TextNode(text="Body text.", metadata={}),
+    ]
+    doc_meta = NormalizedDocumentMetadata(
+        property_id="prop_abc",
+        property_address="1551 busse rd",
+        resolved_canonical_address="1551 BUSSE RD, ELK GROVE VILLAGE, IL, 60007",
+        address_key="1551|busse|rd|il|60007",
+        latitude=42.0,
+        longitude=-87.95,
+        property_resolution_status="resolved",
+        property_resolver="census",
+        document_type=DocumentTypeKey.offering_memorandum,
+    )
+    nodes = markdown_documents_to_nodes(
+        [Document(text="Body text.")],
+        doc_type=_small_doc_type(),
+        bucket="b",
+        key="k.md",
+        object_id="oid",
+        document_metadata=doc_meta,
+        org_id="org",
+        chunk_ingested_at="2026-01-01T00:00:00+00:00",
+    )
+    assert nodes[0].metadata["property_id"] == "prop_abc"
+    assert nodes[0].metadata["resolved_canonical_address"] == doc_meta.resolved_canonical_address
+    assert nodes[0].metadata["address_key"] == doc_meta.address_key
+    assert nodes[0].metadata["chunk_id"] == "prop_abc:0"

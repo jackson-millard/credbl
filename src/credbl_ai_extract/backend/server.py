@@ -36,7 +36,11 @@ from credbl_ai_extract.backend.deps import (
     get_optional_user_id,
 )
 from credbl_ai_extract.backend.document_types import list_document_types
-from credbl_ai_extract.backend.metadata_ingestion import UploadMetadataInput, normalize_document_type
+from credbl_ai_extract.backend.metadata_ingestion import (
+    UploadMetadataInput,
+    normalize_document_type,
+    property_id_from_normalized_address,
+)
 from credbl_ai_extract.backend.upload_duplicate import lookup_upload_duplicate
 from credbl_ai_extract.backend.upload_metadata_inference import (
     UploadAnalyzeResponse,
@@ -146,6 +150,13 @@ class UploadOut(BaseModel):
     file_name: str
     property_address: str | None = None
     property_name: str | None = None
+    property_id: str | None = None
+    resolved_canonical_address: str | None = None
+    address_key: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    property_resolution_status: str | None = None
+    property_resolver: str | None = None
     uploaded_by_user_id: str | None = None
     ingestion_status: str
     ingestion_error: str | None = None
@@ -247,24 +258,10 @@ async def api_properties(
     org_id: Annotated[str, Depends(get_org_id)],
     user_id: Annotated[str | None, Depends(get_optional_user_id)],
 ) -> list[PropertyOptionItem]:
-    try:
-        from credbl_ai_extract.backend.qdrant_document_chunks import (
-            list_properties_for_org,
-            qdrant_client_from_env,
-        )
-    except ImportError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="Qdrant dependencies are not installed. Install with: pip install -e '.[worker]'",
-        ) from exc
-
-    collection = os.getenv("CREDBL_VECTORDB_COLLECTION", "credbl_doc_chunks").strip()
-    if not collection:
-        raise HTTPException(status_code=503, detail="Missing CREDBL_VECTORDB_COLLECTION.")
+    from credbl_ai_extract.backend.db.properties_list import list_properties_for_org_sync
 
     def _read_properties() -> list[dict[str, str]]:
-        client = qdrant_client_from_env()
-        return list_properties_for_org(client, collection_name=collection, org_id=org_id)
+        return list_properties_for_org_sync(org_id=org_id)
 
     try:
         rows = await asyncio.to_thread(_read_properties)
@@ -517,6 +514,13 @@ async def list_uploads(
                 file_name=r.file_name,
                 property_address=r.property_address,
                 property_name=r.property_name,
+                property_id=r.property_id,
+                resolved_canonical_address=r.resolved_canonical_address,
+                address_key=r.address_key,
+                latitude=r.latitude,
+                longitude=r.longitude,
+                property_resolution_status=r.property_resolution_status,
+                property_resolver=r.property_resolver,
                 uploaded_by_user_id=r.uploaded_by_user_id,
                 ingestion_status=r.ingestion_status,
                 ingestion_error=r.ingestion_error,
@@ -1002,6 +1006,7 @@ async def _upload_pdf(
             market=market,
             submarket=submarket,
         )
+        property_id = property_id_from_normalized_address(org_id, upload_meta.property_address)
 
         raw_name = (file.filename or "").strip()
         if not raw_name:
@@ -1102,6 +1107,7 @@ async def _upload_pdf(
                 dup.file_name = raw_name
                 dup.property_address = upload_meta.property_address
                 dup.property_name = upload_meta.property_name
+                dup.property_id = property_id
                 dup.uploaded_by_user_id = user_id
                 row = dup
                 await session.flush()
@@ -1125,6 +1131,7 @@ async def _upload_pdf(
                 file_name=raw_name,
                 property_address=upload_meta.property_address,
                 property_name=upload_meta.property_name,
+                property_id=property_id,
                 uploaded_by_user_id=user_id,
                 ingestion_status="pending",
                 ingestion_error=None,
@@ -1203,6 +1210,9 @@ async def _upload_pdf(
                 ) from None
 
         assert row is not None
+        # Commit before S3 so the in-process worker can see the upload row when the
+        # S3→SQS notification arrives (get_db commits again harmlessly at request end).
+        await session.commit()
         try:
             s3_client.upload_fileobj(
                 io.BytesIO(contents),
@@ -1226,11 +1236,15 @@ async def _upload_pdf(
                         "tenant-id": tenant_id or "",
                         "org-id": org_id,
                         "upload-id": str(row.id),
+                        "property-id": property_id,
                     },
                 },
             )
         except ClientError:
-            await session.rollback()
+            row.ingestion_status = "failed"
+            row.ingestion_error_code = "s3_upload_error"
+            row.ingestion_error = "Failed to store file in S3."
+            await session.commit()
             raise
 
         logger.info(

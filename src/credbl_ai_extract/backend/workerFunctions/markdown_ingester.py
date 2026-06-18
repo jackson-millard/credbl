@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from datetime import datetime, timezone
@@ -27,6 +28,13 @@ from credbl_ai_extract.backend.workerFunctions.markdown_sections import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _chunk_id_prefix(document_metadata: NormalizedDocumentMetadata, object_id: str) -> str:
+    if document_metadata.property_id:
+        return document_metadata.property_id
+    digest = hashlib.sha1(object_id.encode("utf-8")).hexdigest()[:12]
+    return f"unresolved_{digest}"
 
 # Image / layout commentary from the PDF pipeline; not useful for retrieval vs body text.
 _DOCUMENT_ANALYSIS_RE = re.compile(
@@ -208,7 +216,7 @@ def _process_nodes(
     carry_section: SectionContext | None,
     base_meta: dict,
     doc_type: DocumentType,
-    document_metadata: NormalizedDocumentMetadata,
+    chunk_id_prefix: str,
     chunk_ingested_at: str,
     chunk_index: int,
 ) -> tuple[List[BaseNode], int, SectionContext | None]:
@@ -253,7 +261,7 @@ def _process_nodes(
         chunk_meta = {
             **meta_base,
             "chunk_index": chunk_index,
-            "chunk_id": f"{document_metadata.property_id}:{chunk_index}",
+            "chunk_id": f"{chunk_id_prefix}:{chunk_index}",
             "section_type": ctx.section_type,
             "section_title": ctx.section_title,
             "section_hierarchy": ctx.section_hierarchy,
@@ -280,7 +288,7 @@ def _process_nodes(
                     {
                         **chunk_meta,
                         "chunk_index": chunk_index,
-                        "chunk_id": f"{document_metadata.property_id}:{chunk_index}",
+                        "chunk_id": f"{chunk_id_prefix}:{chunk_index}",
                     }
                 )
                 final_nodes.append(sn)
@@ -309,6 +317,7 @@ def markdown_documents_to_nodes(
     final_nodes: List[BaseNode] = []
     chunk_index = 0
     carry_section: SectionContext | None = None
+    chunk_id_prefix = _chunk_id_prefix(document_metadata, object_id)
 
     for doc in documents:
         page_number = doc.metadata.get("page_number")
@@ -328,6 +337,12 @@ def markdown_documents_to_nodes(
             "object_id": doc.metadata.get("object_id", object_id),
             "property_id": document_metadata.property_id,
             "property_address": document_metadata.property_address,
+            "resolved_canonical_address": document_metadata.resolved_canonical_address,
+            "address_key": document_metadata.address_key,
+            "latitude": document_metadata.latitude,
+            "longitude": document_metadata.longitude,
+            "property_resolution_status": document_metadata.property_resolution_status,
+            "property_resolver": document_metadata.property_resolver,
             "city": document_metadata.city,
             "state": document_metadata.state,
             "zip": document_metadata.zip,
@@ -354,7 +369,7 @@ def markdown_documents_to_nodes(
             carry_section=carry_section,
             base_meta=base_meta,
             doc_type=doc_type,
-            document_metadata=document_metadata,
+            chunk_id_prefix=chunk_id_prefix,
             chunk_ingested_at=chunk_ingested_at,
             chunk_index=chunk_index,
         )

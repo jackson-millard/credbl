@@ -14,9 +14,12 @@ from __future__ import annotations
 
 import hashlib
 from enum import Enum
-from typing import Any, Dict, Literal
+from typing import Any, Dict, Literal, TYPE_CHECKING
 
 from pydantic import BaseModel, Field, field_validator
+
+if TYPE_CHECKING:
+    from credbl_ai_extract.backend.property_resolution import PropertyResolutionResult
 
 
 class DocumentTypeKey(str, Enum):
@@ -64,7 +67,7 @@ class MetadataProvenance(BaseModel):
 
 
 class NormalizedDocumentMetadata(BaseModel):
-    property_id: str
+    property_id: str | None = None
     property_name: str | None = None
     upload_file_name: str | None = Field(
         default=None,
@@ -72,6 +75,12 @@ class NormalizedDocumentMetadata(BaseModel):
         description="Original PDF filename for citations (not the S3 object key).",
     )
     property_address: str
+    resolved_canonical_address: str | None = None
+    address_key: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    property_resolution_status: str | None = None
+    property_resolver: str | None = None
     city: str | None = None
     state: str | None = None
     zip: str | None = None
@@ -118,7 +127,15 @@ def normalize_document_type(value: str | DocumentTypeKey) -> DocumentTypeKey:
         return DocumentTypeKey.other
 
 
+def property_id_from_normalized_address(org_id: str, property_address: str) -> str:
+    """Stable property key for one org from normalized address text (upload-time grouping)."""
+    seed = f"{org_id}|{normalize_property_address(property_address)}"
+    digest = hashlib.sha1(seed.encode("utf-8")).hexdigest()[:16]
+    return f"prop_{digest}"
+
+
 def generate_property_id(property_address: str, property_name: str | None = None, city: str | None = None) -> str:
+    """Deprecated: use property_id_from_normalized_address for map grouping."""
     seed = "|".join(
         [
             normalize_property_address(property_address),
@@ -130,17 +147,72 @@ def generate_property_id(property_address: str, property_name: str | None = None
     return f"prop_{digest}"
 
 
-def normalized_document_metadata_from_upload(
+def normalized_document_metadata_from_resolution(
     upload: UploadMetadataInput,
     *,
+    resolution: "PropertyResolutionResult",
     source_file: str | None = None,
     upload_file_name: str | None = None,
 ) -> NormalizedDocumentMetadata:
-    """Build normalized metadata using user-provided upload form fields only."""
+    """Build normalized metadata from upload fields and address resolution."""
+    from credbl_ai_extract.backend.property_resolution import PropertyResolutionResult
+
+    if not isinstance(resolution, PropertyResolutionResult):
+        raise TypeError("resolution must be a PropertyResolutionResult")
+
     normalized_address = normalize_property_address(upload.property_address)
     resolved_upload_name = (upload_file_name or upload.upload_file_name or "").strip() or None
+    resolved_city = resolution.city or upload.city
+    resolved_state = resolution.state or upload.state
+    resolved_zip = resolution.zip or upload.zip
+
     return NormalizedDocumentMetadata(
-        property_id=generate_property_id(upload.property_address, property_name=upload.property_name, city=upload.city),
+        property_id=resolution.property_id,
+        property_name=upload.property_name,
+        upload_file_name=resolved_upload_name,
+        property_address=normalized_address,
+        resolved_canonical_address=resolution.resolved_canonical_address,
+        address_key=resolution.address_key,
+        latitude=resolution.latitude,
+        longitude=resolution.longitude,
+        property_resolution_status=resolution.property_resolution_status,
+        property_resolver=resolution.property_resolver,
+        city=resolved_city,
+        state=resolved_state,
+        zip=resolved_zip,
+        market=upload.market,
+        submarket=upload.submarket,
+        owner=upload.owner,
+        document_type=upload.document_type,
+        source_file=source_file,
+        field_sources={
+            "property_address": MetadataProvenance(value_source="user", confidence=1.0),
+            "document_type": MetadataProvenance(value_source="user", confidence=1.0),
+            "property_name": MetadataProvenance(value_source="user" if upload.property_name else "unknown", confidence=1.0 if upload.property_name else 0.0),
+            "owner": MetadataProvenance(value_source="user" if upload.owner else "unknown", confidence=1.0 if upload.owner else 0.0),
+            "city": MetadataProvenance(value_source="user" if upload.city else "unknown", confidence=1.0 if upload.city else 0.0),
+            "state": MetadataProvenance(value_source="user" if upload.state else "unknown", confidence=1.0 if upload.state else 0.0),
+            "zip": MetadataProvenance(value_source="user" if upload.zip else "unknown", confidence=1.0 if upload.zip else 0.0),
+            "market": MetadataProvenance(value_source="user" if upload.market else "unknown", confidence=1.0 if upload.market else 0.0),
+            "submarket": MetadataProvenance(value_source="user" if upload.submarket else "unknown", confidence=1.0 if upload.submarket else 0.0),
+        },
+    )
+
+
+def normalized_document_metadata_for_ingest(
+    upload: UploadMetadataInput,
+    *,
+    org_id: str,
+    property_id: str | None = None,
+    source_file: str | None = None,
+    upload_file_name: str | None = None,
+) -> NormalizedDocumentMetadata:
+    """Build chunk metadata from upload fields and a stable org-scoped property_id."""
+    normalized_address = normalize_property_address(upload.property_address)
+    resolved_upload_name = (upload_file_name or upload.upload_file_name or "").strip() or None
+    resolved_property_id = property_id or property_id_from_normalized_address(org_id, upload.property_address)
+    return NormalizedDocumentMetadata(
+        property_id=resolved_property_id,
         property_name=upload.property_name,
         upload_file_name=resolved_upload_name,
         property_address=normalized_address,
@@ -163,6 +235,22 @@ def normalized_document_metadata_from_upload(
             "market": MetadataProvenance(value_source="user" if upload.market else "unknown", confidence=1.0 if upload.market else 0.0),
             "submarket": MetadataProvenance(value_source="user" if upload.submarket else "unknown", confidence=1.0 if upload.submarket else 0.0),
         },
+    )
+
+
+def normalized_document_metadata_from_upload(
+    upload: UploadMetadataInput,
+    *,
+    org_id: str,
+    source_file: str | None = None,
+    upload_file_name: str | None = None,
+) -> NormalizedDocumentMetadata:
+    """Build normalized metadata using user-provided upload form fields only."""
+    return normalized_document_metadata_for_ingest(
+        upload,
+        org_id=org_id,
+        source_file=source_file,
+        upload_file_name=upload_file_name,
     )
 
 

@@ -25,6 +25,7 @@ type UploadRow = {
   file_name: string;
   property_address?: string | null;
   property_name?: string | null;
+  property_id?: string | null;
   uploaded_by_user_id?: string | null;
   ingestion_status: string;
   ingestion_error?: string | null;
@@ -61,9 +62,7 @@ export default function DocumentsPage() {
     { id: "created_at", desc: true },
   ]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-  const [selectedMapPropertyAddress, setSelectedMapPropertyAddress] = useState<string | null>(
-    null,
-  );
+  const [selectedMapPropertyId, setSelectedMapPropertyId] = useState<string | null>(null);
 
   const loadUploads = useCallback(async () => {
     setError(null);
@@ -176,13 +175,14 @@ export default function DocumentsPage() {
   );
 
   const propertyChoicesForMap = useMemo(() => {
-    const byAddress = new Map<string, { id: string; address: string; label: string }>();
+    const byPropertyId = new Map<string, { id: string; address: string; label: string }>();
     for (const row of uploads) {
+      const propertyId = row.property_id?.trim() ?? "";
       const address = row.property_address?.trim() ?? "";
-      if (!address || byAddress.has(address)) continue;
-      byAddress.set(address, { id: address, address, label: address });
+      if (!propertyId || !address || byPropertyId.has(propertyId)) continue;
+      byPropertyId.set(propertyId, { id: propertyId, address, label: address });
     }
-    return Array.from(byAddress.values());
+    return Array.from(byPropertyId.values());
   }, [uploads]);
 
   const {
@@ -194,11 +194,9 @@ export default function DocumentsPage() {
   } = usePropertyGeocodes(propertyChoicesForMap);
 
   const tableData = useMemo(() => {
-    if (!selectedMapPropertyAddress) return uploads;
-    return uploads.filter(
-      (row) => (row.property_address?.trim() ?? "") === selectedMapPropertyAddress,
-    );
-  }, [uploads, selectedMapPropertyAddress]);
+    if (!selectedMapPropertyId) return uploads;
+    return uploads.filter((row) => (row.property_id?.trim() ?? "") === selectedMapPropertyId);
+  }, [uploads, selectedMapPropertyId]);
 
   const documentTypeOptions = useMemo(() => {
     const set = new Set<string>();
@@ -336,7 +334,7 @@ export default function DocumentsPage() {
 
   const visibleRows = table.getRowModel().rows;
   const headerGroups = table.getHeaderGroups();
-  const filtersActive = columnFilters.length > 0 || selectedMapPropertyAddress !== null;
+  const filtersActive = columnFilters.length > 0 || selectedMapPropertyId !== null;
   const colCount = columns.length;
 
   return (
@@ -350,12 +348,10 @@ export default function DocumentsPage() {
           failedCount={geocodeFailedCount}
           addressCount={geocodeAddressCount}
           error={geocodingError}
-          selectedPropertyIds={
-            selectedMapPropertyAddress ? [selectedMapPropertyAddress] : []
-          }
+          selectedPropertyIds={selectedMapPropertyId ? [selectedMapPropertyId] : []}
           filterActionLabel="Show documents for this property"
-          onSelectProperty={(address) => setSelectedMapPropertyAddress(address)}
-          onClearSelection={() => setSelectedMapPropertyAddress(null)}
+          onSelectProperty={(propertyId) => setSelectedMapPropertyId(propertyId)}
+          onClearSelection={() => setSelectedMapPropertyId(null)}
         />
       ) : null}
 
@@ -516,7 +512,7 @@ export default function DocumentsPage() {
               className="link-button documents-clear-filters"
               onClick={() => {
                 setColumnFilters([]);
-                setSelectedMapPropertyAddress(null);
+                setSelectedMapPropertyId(null);
               }}
             >
               Clear filters

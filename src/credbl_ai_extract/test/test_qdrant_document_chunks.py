@@ -57,6 +57,7 @@ def test_ensure_ingestion_payload_indexes_creates_property_indexes() -> None:
         "object_id",
         "property_id",
         "property_address",
+        "address_key",
         "chunk_id",
     ]
     bool_calls = [
