@@ -168,12 +168,12 @@ export default function AppLayout() {
             className={({ isActive }) =>
               `app-nav-link${isActive ? " active" : ""}`
             }
-            title="Upload Documents"
+            title="Document Upload"
           >
             <span className="app-nav-icon" aria-hidden>
               <NavIconUpload />
             </span>
-            <span className="app-nav-text">Upload Documents</span>
+            <span className="app-nav-text">Document Upload</span>
           </NavLink>
           <NavLink
             to="/ask"
