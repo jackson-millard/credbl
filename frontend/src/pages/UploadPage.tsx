@@ -329,7 +329,7 @@ export default function UploadPage() {
 
   return (
     <div className="page upload-page">
-      <h1>Upload Documents</h1>
+      <h1>Document Upload</h1>
 
       <form onSubmit={onAnalyze}>
         <UploadDropzone

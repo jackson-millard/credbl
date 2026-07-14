@@ -3,6 +3,7 @@ import {
   type ColumnDef,
   type ColumnFiltersState,
   type SortingState,
+  type Table,
   flexRender,
   getCoreRowModel,
   getFilteredRowModel,
@@ -49,6 +50,185 @@ function sortIndicator(state: false | "asc" | "desc"): string {
   if (state === "asc") return "\u25B2";
   if (state === "desc") return "\u25BC";
   return "\u2195";
+}
+
+type PropertySummary = {
+  id: string;
+  label: string;
+  documentCount: number;
+};
+
+type DocumentsDataTableProps = {
+  table: Table<UploadRow>;
+  columns: ColumnDef<UploadRow>[];
+  documentTypeOptions: string[];
+  filtersActive: boolean;
+  onClearFilters: () => void;
+};
+
+function DocumentsDataTable({
+  table,
+  columns,
+  documentTypeOptions,
+  filtersActive,
+  onClearFilters,
+}: DocumentsDataTableProps) {
+  const visibleRows = table.getRowModel().rows;
+  const headerGroups = table.getHeaderGroups();
+  const colCount = columns.length;
+
+  return (
+    <>
+      <div className="documents-table-wrap">
+        <table className="documents-table">
+          <thead>
+            {headerGroups.map((headerGroup) => (
+              <tr key={headerGroup.id}>
+                {headerGroup.headers.map((header) => {
+                  const canSort = header.column.getCanSort();
+                  const sortState = header.column.getIsSorted();
+                  return (
+                    <th key={header.id} scope="col">
+                      {canSort ? (
+                        <button
+                          type="button"
+                          className="documents-th-button"
+                          onClick={header.column.getToggleSortingHandler()}
+                          aria-label={
+                            sortState === "asc"
+                              ? "Sorted ascending, click to sort descending"
+                              : sortState === "desc"
+                                ? "Sorted descending, click to clear"
+                                : "Click to sort ascending"
+                          }
+                        >
+                          <span>
+                            {flexRender(
+                              header.column.columnDef.header,
+                              header.getContext(),
+                            )}
+                          </span>
+                          <span className="documents-sort-indicator" aria-hidden>
+                            {sortIndicator(sortState)}
+                          </span>
+                        </button>
+                      ) : (
+                        <span>
+                          {flexRender(
+                            header.column.columnDef.header,
+                            header.getContext(),
+                          )}
+                        </span>
+                      )}
+                    </th>
+                  );
+                })}
+              </tr>
+            ))}
+            <tr className="documents-filter-row">
+              {headerGroups[0]?.headers.map((header) => {
+                const id = header.column.id;
+                if (!header.column.getCanFilter()) {
+                  return <th key={`f-${header.id}`} />;
+                }
+                const value = (header.column.getFilterValue() as string) ?? "";
+                if (id === "document_type") {
+                  return (
+                    <th key={`f-${header.id}`}>
+                      <select
+                        className="documents-filter-select"
+                        value={value}
+                        onChange={(e) =>
+                          header.column.setFilterValue(e.target.value || undefined)
+                        }
+                        aria-label="Filter document type"
+                      >
+                        <option value="">All</option>
+                        {documentTypeOptions.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </th>
+                  );
+                }
+                if (id === "ingestion_status") {
+                  return (
+                    <th key={`f-${header.id}`}>
+                      <select
+                        className="documents-filter-select"
+                        value={value}
+                        onChange={(e) =>
+                          header.column.setFilterValue(e.target.value || undefined)
+                        }
+                        aria-label="Filter status"
+                      >
+                        <option value="">All</option>
+                        {STATUS_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </th>
+                  );
+                }
+                const placeholder =
+                  id === "property_address"
+                    ? "Search property address"
+                    : id === "file_name"
+                      ? "Search file name"
+                      : id === "uploaded_by_user_id"
+                        ? "Search user id"
+                        : "Search";
+                return (
+                  <th key={`f-${header.id}`}>
+                    <input
+                      type="search"
+                      className="documents-filter-input"
+                      value={value}
+                      onChange={(e) =>
+                        header.column.setFilterValue(e.target.value || undefined)
+                      }
+                      placeholder={placeholder}
+                      aria-label={placeholder}
+                    />
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {visibleRows.length === 0 ? (
+              <tr className="documents-empty-row">
+                <td colSpan={colCount}>No documents match the current filters.</td>
+              </tr>
+            ) : (
+              visibleRows.map((row) => (
+                <tr key={row.id}>
+                  {row.getVisibleCells().map((cell) => (
+                    <td key={cell.id}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      {filtersActive ? (
+        <button
+          type="button"
+          className="link-button documents-clear-filters"
+          onClick={onClearFilters}
+        >
+          Clear filters
+        </button>
+      ) : null}
+    </>
+  );
 }
 
 export default function DocumentsPage() {
@@ -174,6 +354,31 @@ export default function DocumentsPage() {
     [getToken, orgId, loadUploads],
   );
 
+  const propertySummaries = useMemo<PropertySummary[]>(() => {
+    const byPropertyId = new Map<string, PropertySummary>();
+    for (const row of uploads) {
+      const propertyId = row.property_id?.trim() ?? "";
+      if (!propertyId) continue;
+      const name = row.property_name?.trim() ?? "";
+      const address = row.property_address?.trim() ?? "";
+      const label = name || address || propertyId;
+      const existing = byPropertyId.get(propertyId);
+      if (existing) {
+        existing.documentCount += 1;
+      } else {
+        byPropertyId.set(propertyId, { id: propertyId, label, documentCount: 1 });
+      }
+    }
+    return Array.from(byPropertyId.values()).sort((a, b) =>
+      a.label.localeCompare(b.label, undefined, { sensitivity: "base" }),
+    );
+  }, [uploads]);
+
+  const unassignedUploads = useMemo(
+    () => uploads.filter((row) => !(row.property_id?.trim() ?? "")),
+    [uploads],
+  );
+
   const propertyChoicesForMap = useMemo(() => {
     const byPropertyId = new Map<string, { id: string; address: string; label: string }>();
     for (const row of uploads) {
@@ -194,18 +399,26 @@ export default function DocumentsPage() {
   } = usePropertyGeocodes(propertyChoicesForMap);
 
   const tableData = useMemo(() => {
-    if (!selectedMapPropertyId) return uploads;
-    return uploads.filter((row) => (row.property_id?.trim() ?? "") === selectedMapPropertyId);
-  }, [uploads, selectedMapPropertyId]);
+    if (selectedMapPropertyId) {
+      return uploads.filter(
+        (row) => (row.property_id?.trim() ?? "") === selectedMapPropertyId,
+      );
+    }
+    return unassignedUploads;
+  }, [uploads, selectedMapPropertyId, unassignedUploads]);
+
+  const showDocumentsTable =
+    uploads.length > 0 &&
+    (selectedMapPropertyId !== null || unassignedUploads.length > 0);
 
   const documentTypeOptions = useMemo(() => {
     const set = new Set<string>();
-    for (const row of uploads) {
+    for (const row of tableData) {
       const v = row.document_type?.trim();
       if (v) set.add(v);
     }
     return Array.from(set).sort();
-  }, [uploads]);
+  }, [tableData]);
 
   const columns = useMemo<ColumnDef<UploadRow>[]>(
     () => [
@@ -332,14 +545,20 @@ export default function DocumentsPage() {
     getFilteredRowModel: getFilteredRowModel(),
   });
 
-  const visibleRows = table.getRowModel().rows;
-  const headerGroups = table.getHeaderGroups();
-  const filtersActive = columnFilters.length > 0 || selectedMapPropertyId !== null;
-  const colCount = columns.length;
+  const filtersActive = columnFilters.length > 0;
+
+  const clearTableFilters = useCallback(() => {
+    setColumnFilters([]);
+  }, []);
+
+  const returnToAllProperties = useCallback(() => {
+    setSelectedMapPropertyId(null);
+    setColumnFilters([]);
+  }, []);
 
   return (
     <div className="page documents-page">
-      <h1>Documents</h1>
+      <h1>My Properties</h1>
 
       {propertyChoicesForMap.length > 0 ? (
         <PropertyMap
@@ -363,161 +582,68 @@ export default function DocumentsPage() {
         <p className="muted">No documents uploaded yet.</p>
       ) : null}
 
-      {uploads.length > 0 ? (
-        <>
-          <div className="documents-table-wrap">
-            <table className="documents-table">
-              <thead>
-                {headerGroups.map((headerGroup) => (
-                  <tr key={headerGroup.id}>
-                    {headerGroup.headers.map((header) => {
-                      const canSort = header.column.getCanSort();
-                      const sortState = header.column.getIsSorted();
-                      return (
-                        <th key={header.id} scope="col">
-                          {canSort ? (
-                            <button
-                              type="button"
-                              className="documents-th-button"
-                              onClick={header.column.getToggleSortingHandler()}
-                              aria-label={
-                                sortState === "asc"
-                                  ? "Sorted ascending, click to sort descending"
-                                  : sortState === "desc"
-                                    ? "Sorted descending, click to clear"
-                                    : "Click to sort ascending"
-                              }
-                            >
-                              <span>
-                                {flexRender(
-                                  header.column.columnDef.header,
-                                  header.getContext(),
-                                )}
-                              </span>
-                              <span className="documents-sort-indicator" aria-hidden>
-                                {sortIndicator(sortState)}
-                              </span>
-                            </button>
-                          ) : (
-                            <span>
-                              {flexRender(
-                                header.column.columnDef.header,
-                                header.getContext(),
-                              )}
-                            </span>
-                          )}
-                        </th>
-                      );
-                    })}
+      {uploads.length > 0 && !selectedMapPropertyId ? (
+        <section className="documents-property-list-section" aria-label="Properties">
+          {propertySummaries.length === 0 ? (
+            <p className="muted">No properties with assigned IDs yet.</p>
+          ) : (
+            <div className="documents-table-wrap">
+              <table className="documents-table documents-property-list">
+                <thead>
+                  <tr>
+                    <th scope="col">Property</th>
                   </tr>
-                ))}
-                <tr className="documents-filter-row">
-                  {headerGroups[0]?.headers.map((header) => {
-                    const id = header.column.id;
-                    if (!header.column.getCanFilter()) {
-                      return <th key={`f-${header.id}`} />;
-                    }
-                    const value = (header.column.getFilterValue() as string) ?? "";
-                    if (id === "document_type") {
-                      return (
-                        <th key={`f-${header.id}`}>
-                          <select
-                            className="documents-filter-select"
-                            value={value}
-                            onChange={(e) =>
-                              header.column.setFilterValue(e.target.value || undefined)
-                            }
-                            aria-label="Filter document type"
-                          >
-                            <option value="">All</option>
-                            {documentTypeOptions.map((opt) => (
-                              <option key={opt} value={opt}>
-                                {opt}
-                              </option>
-                            ))}
-                          </select>
-                        </th>
-                      );
-                    }
-                    if (id === "ingestion_status") {
-                      return (
-                        <th key={`f-${header.id}`}>
-                          <select
-                            className="documents-filter-select"
-                            value={value}
-                            onChange={(e) =>
-                              header.column.setFilterValue(e.target.value || undefined)
-                            }
-                            aria-label="Filter status"
-                          >
-                            <option value="">All</option>
-                            {STATUS_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </th>
-                      );
-                    }
-                    const placeholder =
-                      id === "property_address"
-                        ? "Search property address"
-                        : id === "file_name"
-                          ? "Search file name"
-                          : id === "uploaded_by_user_id"
-                            ? "Search user id"
-                            : "Search";
-                    return (
-                      <th key={`f-${header.id}`}>
-                        <input
-                          type="search"
-                          className="documents-filter-input"
-                          value={value}
-                          onChange={(e) =>
-                            header.column.setFilterValue(e.target.value || undefined)
-                          }
-                          placeholder={placeholder}
-                          aria-label={placeholder}
-                        />
-                      </th>
-                    );
-                  })}
-                </tr>
-              </thead>
-              <tbody>
-                {visibleRows.length === 0 ? (
-                  <tr className="documents-empty-row">
-                    <td colSpan={colCount}>
-                      No documents match the current filters.
-                    </td>
-                  </tr>
-                ) : (
-                  visibleRows.map((row) => (
-                    <tr key={row.id}>
-                      {row.getVisibleCells().map((cell) => (
-                        <td key={cell.id}>
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </td>
-                      ))}
+                </thead>
+                <tbody>
+                  {propertySummaries.map((property) => (
+                    <tr key={property.id}>
+                      <td>
+                        <button
+                          type="button"
+                          className="documents-property-row-button"
+                          onClick={() => setSelectedMapPropertyId(property.id)}
+                        >
+                          <strong>{property.label}</strong>
+                          <span className="upload-meta">
+                            {property.documentCount} document
+                            {property.documentCount === 1 ? "" : "s"}
+                          </span>
+                        </button>
+                      </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {filtersActive ? (
-            <button
-              type="button"
-              className="link-button documents-clear-filters"
-              onClick={() => {
-                setColumnFilters([]);
-                setSelectedMapPropertyId(null);
-              }}
-            >
-              Clear filters
-            </button>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {selectedMapPropertyId ? (
+        <button
+          type="button"
+          className="link-button documents-back-link"
+          onClick={returnToAllProperties}
+        >
+          <span className="documents-back-arrow" aria-hidden>
+            {"\u2190"}
+          </span>
+          All properties
+        </button>
+      ) : null}
+
+      {showDocumentsTable ? (
+        <>
+          {!selectedMapPropertyId && unassignedUploads.length > 0 ? (
+            <h2 className="documents-property-section-title">Unassigned documents</h2>
           ) : null}
+          <DocumentsDataTable
+            table={table}
+            columns={columns}
+            documentTypeOptions={documentTypeOptions}
+            filtersActive={filtersActive}
+            onClearFilters={clearTableFilters}
+          />
         </>
       ) : null}
     </div>
