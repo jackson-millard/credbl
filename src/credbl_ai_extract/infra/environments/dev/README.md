@@ -73,15 +73,18 @@ Add other non-sensitive configuration via new task `environment` entries in `ecs
 
 ## Frontend (S3 + CloudFront)
 
-Terraform provisions a **private S3 bucket** (static assets) and a **CloudFront distribution** with SPA routing (403/404 responses serve `/index.html`). After apply:
+Terraform provisions a **private S3 bucket** (static assets) and a **CloudFront distribution** with SPA routing (403/404 responses serve `/index.html`), using **`frontend_domain_names`** and **`frontend_acm_certificate_arn`** (ISSUED ACM cert in **us-east-1**). Optional **`frontend_route53_zone_id`** creates A/AAAA alias records; if unset, point those names at the distribution in the Route53 console.
+
+After apply:
 
 ```bash
 terraform output frontend_url
+terraform output frontend_cloudfront_url
 terraform output frontend_s3_bucket_name
 terraform output cloudfront_distribution_id
 ```
 
-The ECS task sets **`CREDBL_CORS_ORIGINS`** to the CloudFront HTTPS origin plus **`ecs_cors_extra_origins`** (see `variables.tf`; default includes `http://localhost:5173`). FastAPI enables CORS when that variable is non-empty.
+The ECS task sets **`CREDBL_CORS_ORIGINS`** to the custom domains, the CloudFront HTTPS origin, and **`ecs_cors_extra_origins`** (see `variables.tf`; default includes `http://localhost:5173`). FastAPI enables CORS when that variable is non-empty.
 
 **Clerk:** Include your deployed SPA origin in **`ecs_clerk_authorized_parties`** (`terraform.tfvars`), e.g. append the host from `frontend_url` (browser `Origin` is typically the URL without a trailing slash—match what Clerk shows in errors if needed).
 

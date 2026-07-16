@@ -167,8 +167,25 @@ variable "cloudfront_price_class" {
   default     = "PriceClass_100"
 }
 
+variable "frontend_domain_names" {
+  description = "CloudFront alternate domain names (must match ACM certificate SANs)"
+  type        = list(string)
+  default     = ["getcredbl.com", "www.getcredbl.com"]
+}
+
+variable "frontend_acm_certificate_arn" {
+  description = "ACM certificate ARN in us-east-1 for CloudFront custom domains"
+  type        = string
+}
+
+variable "frontend_route53_zone_id" {
+  description = "Route53 hosted zone ID for A/AAAA aliases to CloudFront. Null skips DNS records (create manually if IAM lacks route53:ChangeResourceRecordSets)."
+  type        = string
+  default     = null
+}
+
 variable "ecs_cors_extra_origins" {
-  description = "Additional allowed browser origins for CREDBL_CORS_ORIGINS (prepended with HTTPS CloudFront URL in ecs.tf)"
+  description = "Additional allowed browser origins for CREDBL_CORS_ORIGINS (prepended with custom domains + CloudFront URL in ecs.tf)"
   type        = list(string)
   default     = ["http://localhost:5173"]
 }

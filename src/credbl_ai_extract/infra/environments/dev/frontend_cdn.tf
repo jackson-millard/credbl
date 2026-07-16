@@ -48,6 +48,7 @@ resource "aws_cloudfront_distribution" "frontend" {
   comment             = "${var.app_name} ${var.environment} frontend"
   default_root_object = "index.html"
   price_class         = var.cloudfront_price_class
+  aliases             = var.frontend_domain_names
 
   origin {
     domain_name              = aws_s3_bucket.frontend_web.bucket_regional_domain_name
@@ -97,8 +98,9 @@ resource "aws_cloudfront_distribution" "frontend" {
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = true
-    minimum_protocol_version       = "TLSv1.2_2021"
+    acm_certificate_arn      = var.frontend_acm_certificate_arn
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
   }
 
   custom_error_response {
@@ -138,4 +140,32 @@ resource "aws_s3_bucket_policy" "frontend_web" {
       }
     ]
   })
+}
+
+resource "aws_route53_record" "frontend_ipv4" {
+  for_each = var.frontend_route53_zone_id == null ? toset([]) : toset(var.frontend_domain_names)
+
+  zone_id = var.frontend_route53_zone_id
+  name    = each.value
+  type    = "A"
+
+  alias {
+    name                   = aws_cloudfront_distribution.frontend.domain_name
+    zone_id                = aws_cloudfront_distribution.frontend.hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
+resource "aws_route53_record" "frontend_ipv6" {
+  for_each = var.frontend_route53_zone_id == null ? toset([]) : toset(var.frontend_domain_names)
+
+  zone_id = var.frontend_route53_zone_id
+  name    = each.value
+  type    = "AAAA"
+
+  alias {
+    name                   = aws_cloudfront_distribution.frontend.domain_name
+    zone_id                = aws_cloudfront_distribution.frontend.hosted_zone_id
+    evaluate_target_health = false
+  }
 }
