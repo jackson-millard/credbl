@@ -285,8 +285,12 @@ resource "aws_ecs_task_definition" "api" {
         { name = "CLERK_JWT_AUDIENCE", value = var.ecs_clerk_jwt_audience },
         { name = "CLERK_AUTHORIZED_PARTIES", value = var.ecs_clerk_authorized_parties },
         {
-          name  = "CREDBL_CORS_ORIGINS"
-          value = join(",", concat(["https://${aws_cloudfront_distribution.frontend.domain_name}"], var.ecs_cors_extra_origins))
+          name = "CREDBL_CORS_ORIGINS"
+          value = join(",", concat(
+            [for d in var.frontend_domain_names : "https://${d}"],
+            ["https://${aws_cloudfront_distribution.frontend.domain_name}"],
+            var.ecs_cors_extra_origins,
+          ))
         },
       ]
 

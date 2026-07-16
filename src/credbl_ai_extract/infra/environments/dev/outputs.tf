@@ -80,6 +80,11 @@ output "cloudfront_distribution_id" {
 }
 
 output "frontend_url" {
-  description = "HTTPS URL for the SPA (set Clerk / CORS as needed)"
+  description = "Primary HTTPS URL for the SPA (custom domain when configured)"
+  value       = "https://${var.frontend_domain_names[0]}/"
+}
+
+output "frontend_cloudfront_url" {
+  description = "Default CloudFront hostname (still works alongside custom domains)"
   value       = "https://${aws_cloudfront_distribution.frontend.domain_name}/"
 }
