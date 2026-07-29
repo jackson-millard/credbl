@@ -157,14 +157,13 @@ export default function AppLayout() {
         </div>
         <div className="app-sidebar-org">
           <OrganizationSwitcher
-            afterSelectOrganizationUrl="/"
-            afterCreateOrganizationUrl="/"
+            afterSelectOrganizationUrl="/upload"
+            afterCreateOrganizationUrl="/upload"
           />
         </div>
         <nav className="app-nav" id="app-sidebar-nav" aria-label="Main pages">
           <NavLink
-            to="/"
-            end
+            to="/upload"
             className={({ isActive }) =>
               `app-nav-link${isActive ? " active" : ""}`
             }

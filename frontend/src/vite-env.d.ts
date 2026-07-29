@@ -6,6 +6,8 @@ interface ImportMetaEnv {
   readonly VITE_TENANT_ID?: string;
   /** Clerk Dashboard → API Keys → Publishable key */
   readonly VITE_CLERK_PUBLISHABLE_KEY?: string;
+  /** Calendly booking link for Book a Demo CTAs on the landing page */
+  readonly VITE_CALENDLY_URL?: string;
 }
 
 interface ImportMeta {
